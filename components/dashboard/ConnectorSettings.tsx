@@ -1,9 +1,11 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Check, CircleHelp, ExternalLink, Loader2, Plug, Search, ShieldCheck, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, ArrowRight, Check, CircleHelp, Crown, ExternalLink, Loader2, Plug, Search, ShieldCheck, X } from "lucide-react";
 import { CONNECTORS, connectorLogo, type ConnectorId } from "@/lib/connectors/catalog";
 import { apiFetch } from "@/lib/apiClient";
+import { usePremium } from "@/lib/usePremium";
 import { toast } from "@/lib/toast";
 import "./connectors.css";
 
@@ -26,6 +28,8 @@ function ConnectorDialog({ children, onClose, label }: { children: ReactNode; on
 }
 
 export default function ConnectorSettings({ selected, configurationOnly = false }: { selected?: string; configurationOnly?: boolean }) {
+  const router = useRouter();
+  const { isPremium, loading: planLoading } = usePremium();
   const [providers, setProviders] = useState<Provider[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -82,6 +86,10 @@ export default function ConnectorSettings({ selected, configurationOnly = false 
   const current = providers.find(provider => provider.id === selected);
   async function connect() {
     if (!current || busy) return;
+    if (!isPremium) {
+      router.push("/dashboard-v2/pricing");
+      return;
+    }
     setBusy(current.id);
     setError("");
     try {
@@ -118,6 +126,15 @@ export default function ConnectorSettings({ selected, configurationOnly = false 
     <div className="connector-orbit" aria-hidden="true">{CONNECTORS.filter(p => ["drive", "canva", "notion", "sheets"].includes(p.id)).map(p => <img key={p.id} src={connectorLogo(p.logo)} alt="" />)}</div>
     <div className="connector-content">
       <Link href={selected ? "/dashboard-v2/pengaturan/konektor" : "/dashboard-v2/pengaturan"} className="connector-back"><ArrowLeft size={16} />{selected ? "Semua konektor" : "Pengaturan"}</Link>
+      {!configurationOnly && !planLoading && !isPremium && (
+        <div className="connector-account-note" style={{ marginBottom: 16 }}>
+          <Crown size={18} />
+          <span>
+            Konektor 17 aplikasi (Canva, Google Drive/Docs, Notion, GitHub, dll.) tersedia di{" "}
+            <Link href="/dashboard-v2/pricing" className="underline underline-offset-4">Eureka Pro</Link>.
+          </span>
+        </div>
+      )}
       {selected ? loading ? <div className="connector-skeleton" aria-label="Memuat izin aplikasi" /> : !current ? <div className="connector-empty"><h1>Aplikasi tidak ditemukan</h1><Link href="/dashboard-v2/pengaturan/konektor">Pilih aplikasi lain</Link></div> :
         <section className="connector-consent" aria-labelledby="consent-title">
           <div className="connector-pair"><img src="/icons/momo-192.png" alt="Eureka" /><span>↔</span><img src={connectorLogo(current.logo)} alt={current.name} /></div>

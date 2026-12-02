@@ -210,11 +210,76 @@ export async function recordFeatureUsage(
   }
 }
 
-export async function enforcePremium(userId: string, feature: PremiumFeature): Promise<PremiumCheck> {
-  if ((await getPremiumStatus(userId)).isPremium) return { ok: true };
+/** Kuota wajar untuk pengguna paket Gratis (Pro = tanpa batas). */
+export const FREE_FEATURE_LIMITS: Partial<
+  Record<PremiumFeature, { max: number; windowDays: number; unit: string }>
+> = {
+  "assistant-chat": { max: 25, windowDays: 1, unit: "hari" },
+  "note-generate": { max: 5, windowDays: 30, unit: "bulan" },
+  "assistant-quiz": { max: 5, windowDays: 1, unit: "hari" },
+  "assistant-flashcards": { max: 5, windowDays: 1, unit: "hari" },
+  "bab-regenerate": { max: 3, windowDays: 30, unit: "bulan" },
+};
+
+async function countRecentFeatureUsage(
+  userId: string,
+  feature: PremiumFeature,
+  windowDays: number
+): Promise<number> {
+  const sinceIso = new Date(
+    Date.now() - windowDays * 24 * 60 * 60 * 1000
+  ).toISOString();
+  try {
+    const client = db();
+    if (feature === "note-generate") {
+      const { count, error } = await client
+        .from("notes")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .gte("created_at", sinceIso);
+      if (error) return 0;
+      return count ?? 0;
+    }
+    const { count, error } = await client
+      .from("feature_usage")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("feature", feature)
+      .gte("used_at", sinceIso);
+    if (error) return 0;
+    return count ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function enforcePremium(
+  userId: string,
+  feature: PremiumFeature,
+  alreadyPremium?: boolean
+): Promise<PremiumCheck> {
+  const isPro =
+    alreadyPremium !== undefined
+      ? alreadyPremium
+      : (await getPremiumStatus(userId)).isPremium;
+  if (isPro) return { ok: true };
+
+  const quota = FREE_FEATURE_LIMITS[feature];
+  if (!quota || quota.max <= 0) {
+    return {
+      ok: false,
+      error: `${premiumFeatureLabel(feature)} tersedia di Eureka Pro.`,
+      status: 402,
+      upgradeUrl: UPGRADE_URL,
+    };
+  }
+
+  const used = await countRecentFeatureUsage(userId, feature, quota.windowDays);
+  if (used < quota.max) return { ok: true };
+
   return {
     ok: false,
-    error: `${premiumFeatureLabel(feature)} tersedia di Eureka Pro.`,
+    error: `Kuota gratis ${premiumFeatureLabel(feature).toLowerCase()} (${quota.max}x per ${quota.unit}) sudah terpakai. Upgrade ke Eureka Pro untuk akses tanpa batas!`,
     status: 402,
     upgradeUrl: UPGRADE_URL,
   };

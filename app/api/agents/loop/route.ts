@@ -135,6 +135,11 @@ export async function POST(req: NextRequest) {
     return respondJson({ error: auth.error ?? "Tidak terautentikasi." }, auth.status ?? 401);
   }
   const userId = auth.userId;
+  const { getSession: getAssistantSession } = await import("@/lib/assistant/store");
+  const ownedSession = await getAssistantSession(chatSessionId, userId);
+  if (!ownedSession) {
+    return respondJson({ error: "Sesi percakapan tidak ditemukan." }, 404);
+  }
 
   // Rate limit turn loop (di samping rate limit per agent di callAgentModel).
   const turnRl = checkLoopTurnRate(userId);

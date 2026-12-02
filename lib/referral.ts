@@ -3,20 +3,16 @@
  *
  * - Setiap user punya kode referral unik (dibuat lazy saat pertama dibutuhkan).
  * - Pendaftaran baru yang membuka link `?ref=CODE` dicatat sebagai rujukan.
- * - Setelah 5 rujukan valid → pengundang mendapat premium 30 hari SEKALI PAKAI.
- *
- * Atribusi tidak pernah menggagalkan pendaftaran (best-effort, aman).
+ * - Setelah 5 rujukan valid → pengundang mendapat premium 30 hari SEKALI PAKAI
+ *   (diklaim secara atomik agar tidak bisa double-claim pada request paralel).
  */
 import { randomBytes } from "crypto";
 import { db } from "./supabase/admin";
 import { activatePremium } from "./premium";
 
-/** Jumlah rujukan valid untuk mendapat reward. */
 export const REFERRAL_GOAL = 5;
-/** Lama reward premium (hari). */
 export const REFERRAL_REWARD_DAYS = 30;
 
-/** Alfabet tanpa karakter ambigu (0/O, 1/I/L). */
 const REFERRAL_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const REFERRAL_CODE_LENGTH = 8;
 
@@ -29,7 +25,6 @@ export function generateReferralCode(): string {
   return code;
 }
 
-/** Ambil kode referral user; buatkan bila belum ada (lazy, retry saat bentrok). */
 export async function getOrCreateReferralCode(userId: string): Promise<string> {
   const client = db();
   const { data } = await client
@@ -46,25 +41,24 @@ export async function getOrCreateReferralCode(userId: string): Promise<string> {
       .update({ referral_code: code })
       .eq("id", userId);
     if (!error) return code;
-    // Bentrok unique index → coba kode lain.
   }
   throw new Error("Gagal membuat kode referral.");
 }
 
-/** Cari pengundang berdasarkan kode referral (case-insensitive). */
 async function findReferrerByCode(
   code: string
 ): Promise<{ id: string; email: string | null } | null> {
+  const normalized = code.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,16}$/.test(normalized)) return null;
   const { data } = await db()
     .from("users")
     .select("id, email")
-    .ilike("referral_code", code.trim())
+    .eq("referral_code", normalized)
     .maybeSingle();
   if (!data) return null;
   return { id: String(data.id), email: data.email ? String(data.email) : null };
 }
 
-/** Jumlah rujukan valid yang tercatat untuk user (users.referred_by = userId). */
 export async function countReferrals(userId: string): Promise<number> {
   try {
     const { count, error } = await db()
@@ -77,14 +71,6 @@ export async function countReferrals(userId: string): Promise<number> {
   }
 }
 
-/**
- * Catat pendaftaran baru lewat kode referral — HANYA untuk akun BARU.
- * Validasi: kode ada, bukan akun sendiri, email berbeda dari pengundang,
- * dan belum ada atribusi sebelumnya. Setelah atribusi, bila rujukan valid
- * mencapai 5 dan pengundang belum pernah rewarded → beri premium 30 hari
- * (sekali pakai; rujukan setelahnya tidak memberi reward tambahan).
- * Kegagalan apa pun hanya dicatat — tidak menggagalkan pendaftaran.
- */
 export async function applyReferral(
   newUserId: string,
   newUserEmail: string,
@@ -96,7 +82,6 @@ export async function applyReferral(
   try {
     const referrer = await findReferrerByCode(code);
     if (!referrer) return;
-    // Anti self-referral: kode milik akun sendiri, atau email sama dengan pengundang.
     if (referrer.id === newUserId) return;
     if (
       referrer.email &&
@@ -107,42 +92,39 @@ export async function applyReferral(
 
     const client = db();
 
-    // Jangan menimpa atribusi yang sudah ada.
-    const { data: existing } = await client
-      .from("users")
-      .select("referred_by")
-      .eq("id", newUserId)
-      .maybeSingle();
-    if (existing?.referred_by) return;
-
-    await client
+    const { data: updatedNewUser } = await client
       .from("users")
       .update({ referred_by: referrer.id })
-      .eq("id", newUserId);
-
-    // Reward: capai 5 rujukan valid & belum pernah rewarded → premium 30 hari.
-    const { data: referrerRow } = await client
-      .from("users")
-      .select("referral_rewarded")
-      .eq("id", referrer.id)
+      .eq("id", newUserId)
+      .is("referred_by", null)
+      .select("id")
       .maybeSingle();
-    if (referrerRow?.referral_rewarded) return;
+
+    if (!updatedNewUser) return;
 
     const count = await countReferrals(referrer.id);
     if (count >= REFERRAL_GOAL) {
+      // Klaim flag secara atomik SEBELUM activatePremium agar request paralel tidak memberi ganda.
+      const { data: claimed } = await client
+        .from("users")
+        .update({ referral_rewarded: true })
+        .eq("id", referrer.id)
+        .eq("referral_rewarded", false)
+        .select("id")
+        .maybeSingle();
+
+      if (!claimed) return;
+
       const result = await activatePremium({
         userId: referrer.id,
         tier: "normal",
         days: REFERRAL_REWARD_DAYS,
       });
-      if (result.ok) {
+      if (!result.ok) {
         await client
           .from("users")
-          .update({ referral_rewarded: true })
+          .update({ referral_rewarded: false })
           .eq("id", referrer.id);
-        console.log(
-          `[referral] user ${referrer.id} mencapai ${count} rujukan valid → premium ${REFERRAL_REWARD_DAYS} hari`
-        );
       }
     }
   } catch (e) {
@@ -157,13 +139,6 @@ export interface ClaimReferralResult {
   error?: string;
 }
 
-/**
- * Klaim reward referral secara manual (dari popup "Klaim Premium").
- * Hanya berlaku bila rujukan valid sudah mencapai goal dan belum pernah
- * rewarded. Idempoten: bila sudah rewarded → { ok, alreadyClaimed: true }.
- * Auto-reward di applyReferral tetap jalan; endpoint ini menutup celah
- * bila reward belum sempat diberikan (mis. kegagalan sesaat).
- */
 export async function claimReferralReward(
   userId: string
 ): Promise<ClaimReferralResult> {
@@ -186,19 +161,31 @@ export async function claimReferralReward(
       };
     }
 
+    // Klaim atomik lebih dulu agar klik/request paralel tidak menggandakan reward 30 hari.
+    const { data: claimed } = await client
+      .from("users")
+      .update({ referral_rewarded: true })
+      .eq("id", userId)
+      .eq("referral_rewarded", false)
+      .select("id")
+      .maybeSingle();
+
+    if (!claimed) {
+      return { ok: true, alreadyClaimed: true };
+    }
+
     const result = await activatePremium({
       userId,
       tier: "normal",
       days: REFERRAL_REWARD_DAYS,
     });
     if (!result.ok || !result.premiumUntil) {
+      await client
+        .from("users")
+        .update({ referral_rewarded: false })
+        .eq("id", userId);
       return { ok: false, error: result.error ?? "Gagal mengaktifkan reward." };
     }
-
-    await client
-      .from("users")
-      .update({ referral_rewarded: true })
-      .eq("id", userId);
 
     return { ok: true, premiumUntil: result.premiumUntil };
   } catch (e) {
@@ -217,7 +204,6 @@ export interface ReferralStatus {
   link: string;
 }
 
-/** Status referral untuk user: kode, jumlah rujukan (x/5), status reward, link. */
 export async function getReferralStatus(
   userId: string,
   origin: string

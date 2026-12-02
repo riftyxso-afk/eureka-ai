@@ -159,7 +159,8 @@ export async function extractTextFromFile(
   buffer: Buffer,
   filename: string
 ): Promise<ExtractedContent> {
-  const title = filename.replace(/\.[^.]+$/, "");
+  const safeBase = path.basename(filename || "document");
+  const title = safeBase.replace(/\.[^.]+$/, "") || "Dokumen";
 
   // Plain text: baca langsung tanpa library
   if (/\.txt$/i.test(filename)) {
@@ -169,7 +170,8 @@ export async function extractTextFromFile(
   }
 
   const { OfficeParser } = await import("officeparser");
-  const tmpPath = path.join(os.tmpdir(), `eureka-${randomUUID()}-${filename}`);
+  const safeExt = path.extname(safeBase).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 10);
+  const tmpPath = path.join(os.tmpdir(), `eureka-${randomUUID()}${safeExt}`);
   await fs.writeFile(tmpPath, buffer);
 
   try {

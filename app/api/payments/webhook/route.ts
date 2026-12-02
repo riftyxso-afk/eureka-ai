@@ -236,6 +236,18 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  if (!recovered) {
+    const { data: claimedOrder } = await db()
+      .from("pakasir_payment_requests")
+      .update({ status: "paid", paid_at: new Date().toISOString() })
+      .eq("order_id", orderId)
+      .neq("status", "paid")
+      .select("order_id")
+      .maybeSingle();
+    if (!claimedOrder) {
+      return NextResponse.json({ ok: true, duplicate: true });
+    }
+  }
   const activated = await activatePremium({
     userId,
     tier,

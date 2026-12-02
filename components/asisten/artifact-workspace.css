@@ -3,7 +3,7 @@
   --artifact-soft: color-mix(in srgb, var(--artifact-surface) 96%, rgb(var(--clay-dark)));
   --artifact-rule: rgb(var(--clay-dark) / .09);
   display: flex;
-  flex: 0 0 min(44vw, 620px);
+  flex: 0 1 clamp(380px, 42vw, 680px);
   flex-direction: column;
   min-width: 0;
   min-height: 0;
@@ -41,7 +41,8 @@
 }
 
 .artifact-workspace-scroll { min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; padding: 24px clamp(16px, 3vw, 32px); }
-.artifact-document, .artifact-editor, .artifact-terminal { max-width: 64ch; margin-inline: auto; overflow-wrap: anywhere; }
+.artifact-document { max-width: 78ch; margin-inline: auto; overflow-wrap: anywhere; }
+.artifact-editor, .artifact-terminal { max-width: 100%; margin-inline: auto; overflow-wrap: anywhere; }
 .artifact-document { font-size: 15px; line-height: 1.7; }
 .artifact-document .asisten-md > :first-child { margin-top: 0; }
 .artifact-source { display: flex; align-items: flex-start; gap: 8px; margin-top: 24px; padding-top: 14px; color: rgb(var(--clay-muted)); font-size: 13px; }

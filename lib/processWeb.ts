@@ -11,6 +11,7 @@ import type { ProcessedContent } from "./processSubtitle";
 import type { PhaseProgressFn } from "./progressTracker";
 import type { ProgressTracker } from "./progressTracker";
 import { uploadNoteImage } from "./noteImageStorage";
+import { assertSafePublicHttpsUrl } from "./security/publicUrl";
 import {
   IMAGE_PLACEMENT_RULES,
   buildChapterContentGuide,
@@ -344,10 +345,13 @@ export async function downloadWebImages(
     const url = urls[u];
     if (index >= 8) break;
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      await assertSafePublicHttpsUrl(url);
+      const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(15000) });
       if (!res.ok) continue;
       const contentType = res.headers.get("content-type") ?? "";
-      if (!contentType.startsWith("image/")) continue;
+      const mimeClean = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+      if (!/^image\/(png|jpe?g|webp|gif)$/.test(mimeClean)) { await res.body?.cancel().catch(() => {}); continue; }
+      if (Number(res.headers.get("content-length")) > 4 * 1024 * 1024) { await res.body?.cancel().catch(() => {}); continue; }
       const buffer = Buffer.from(await res.arrayBuffer());
       if (!buffer.length || buffer.length > 4 * 1024 * 1024) continue;
       const ext = (url.split("?")[0].match(/\.(png|jpe?g|webp|gif)$/i)?.[1] ?? "").toLowerCase();

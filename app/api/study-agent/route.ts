@@ -153,7 +153,11 @@ export async function POST(req: NextRequest) {
         if (sessionId) runningSessions.delete(sessionId);
         return NextResponse.json({ error: "Catatan tidak ditemukan." }, { status: 404 });
       }
-      material = note.chunks.map(chunk => chunk.content).join("\n").slice(0, 18000);
+      const fromChunks = note.chunks.map(chunk => String(chunk.text ?? "")).filter(Boolean).join("\n");
+      const fromChapters = Array.isArray(note.note.chapters)
+        ? note.note.chapters.map(ch => `${ch.title ?? ""}\n${ch.content ?? ""}`).join("\n\n")
+        : "";
+      material = (fromChunks || fromChapters || note.note.summary || "").slice(0, 18000);
     }
   } catch {
     if (sessionId) runningSessions.delete(sessionId);

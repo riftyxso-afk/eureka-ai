@@ -1,18 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requirePro } from "@/lib/assistant/auth";
+import { requireAuth } from "@/lib/assistant/auth";
 import { listFriends } from "@/lib/friends-store";
 import { pushNotification, listNotifications } from "@/lib/notifications-store";
 import { POST as shareNote } from "@/app/api/notes/[id]/share/route";
 import { POST as shareChat } from "@/app/api/assistant/sessions/[sessionId]/share/route";
 export const runtime = "nodejs";
 export async function GET(req: NextRequest) {
-  const auth = await requirePro(req.headers.get("authorization"));
+  const auth = await requireAuth(req.headers.get("authorization"));
   if (auth.error) return NextResponse.json({error:auth.error},{status:auth.status});
   try { return NextResponse.json({friends: await listFriends(auth.userId), items:(await listNotifications(auth.userId,100)).filter(item => item.type === "mention" && item.link?.startsWith("/share/"))}); }
   catch { return NextResponse.json({error:"Kiriman belum bisa dimuat."},{status:500}); }
 }
 export async function POST(req: NextRequest) {
-  const auth = await requirePro(req.headers.get("authorization"));
+  const auth = await requireAuth(req.headers.get("authorization"));
   if (auth.error) return NextResponse.json({error:auth.error},{status:auth.status});
   try {
     const body = await req.json();

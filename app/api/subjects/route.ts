@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getSubjects, addSubject } from "@/lib/subjects-store";
 import { listNotes } from "@/lib/rag/store";
-import { requirePro } from "@/lib/assistant/auth";
+import { requireAuth } from "@/lib/assistant/auth";
 import { db } from "@/lib/supabase/admin";
 import { buildSubjectJourney } from "@/lib/subject-journey";
 
@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 
 export async function GET(req: NextRequest) {
   try {
-    const auth = await requirePro(req.headers.get("authorization"));
+    const auth = await requireAuth(req.headers.get("authorization"));
     const userId = auth.userId;
     if (!userId) {
       return NextResponse.json(
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await requirePro(req.headers.get("authorization"));
+    const auth = await requireAuth(req.headers.get("authorization"));
     const userId = auth.userId;
     if (!userId) {
       return NextResponse.json(

@@ -5,7 +5,7 @@ import {
   getMessages,
   getSession,
 } from "@/lib/assistant/store";
-import { requirePro } from "@/lib/assistant/auth";
+import { requireAuth } from "@/lib/assistant/auth";
 
 export const runtime = "nodejs";
 
@@ -29,7 +29,7 @@ export async function POST(
         { status: 400 }
       );
     }
-    const auth = await requirePro(
+    const auth = await requireAuth(
       req.headers.get("authorization"),
       rawUserId
     );

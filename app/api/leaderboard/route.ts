@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { listFriends, ensureUser } from "@/lib/friends-store";
-import { getStats } from "@/lib/progress-store";
+import { levelInfoForXp } from "@/lib/progress-store";
 import { requireAuth } from "@/lib/assistant/auth";
+import { db } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 
@@ -15,10 +16,6 @@ interface LeaderboardEntry {
   rank: number;
 }
 
-function levelFromXP(xp: number): number {
-  return Math.floor(xp / 100) + 1;
-}
-
 export async function GET(req: NextRequest) {
   try {
     const userId = String(req.nextUrl.searchParams.get("userId") ?? "");
@@ -29,31 +26,41 @@ export async function GET(req: NextRequest) {
         { status: 400 }
       );
     }
-    // Wajib login; userId dari query harus cocok dengan token sesi.
     const auth = await requireAuth(req.headers.get("authorization"), userId);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
-    await ensureUser(userId, name);
+    const selfUser = await ensureUser(userId, name);
 
     const friends = await listFriends(userId);
     const candidates = [
-      { id: userId, name: name || "Kamu" },
+      { id: userId, name: name.trim() || selfUser.name || "Kamu" },
       ...friends.map((f) => ({ id: f.id, name: f.name })),
     ];
 
-    const withXp: LeaderboardEntry[] = [];
-    for (const c of candidates) {
-      const stats = await getStats(c.id);
-      withXp.push({
+    const candidateIds = candidates.map((c) => c.id);
+    const xpByUser = new Map<string, number>();
+    if (candidateIds.length > 0) {
+      const { data: rows } = await db()
+        .from("progress")
+        .select("user_id, xp")
+        .in("user_id", candidateIds);
+      for (const row of rows ?? []) {
+        xpByUser.set(String(row.user_id), Number(row.xp ?? 0) || 0);
+      }
+    }
+
+    const withXp: LeaderboardEntry[] = candidates.map((c) => {
+      const xp = xpByUser.get(c.id) ?? 0;
+      return {
         id: c.id,
         name: c.name,
-        xp: stats.xp,
-        level: levelFromXP(stats.xp),
+        xp,
+        level: levelInfoForXp(xp).level,
         avatar: "",
         rank: 0,
-      });
-    }
+      };
+    });
 
     withXp.sort((a, b) => b.xp - a.xp || a.name.localeCompare(b.name));
     withXp.forEach((entry, i) => {
@@ -64,11 +71,13 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       entries: withXp,
-      currentUser: currentUser ?? null,
+      currentUser,
     });
   } catch (e) {
-    const msg = "Gagal memuat leaderboard.";
     console.error("[api/leaderboard] GET", e);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json(
+      { error: "Gagal memuat papan peringkat." },
+      { status: 500 }
+    );
   }
 }

@@ -13,6 +13,7 @@
  *
  * Proteksi: header Authorization harus sama dengan CRON_SECRET (bila diisi).
  */
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { db } from "@/lib/supabase/admin";
@@ -31,10 +32,15 @@ interface ReminderResult {
 }
 
 function cronAuthorized(req: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET ?? "";
-  if (!secret) return true; // tidak diset → endpoint terbuka (dev/awal)
+  const secret = (process.env.CRON_SECRET ?? "").trim();
+  if (!secret) return process.env.NODE_ENV === "development";
   const header = req.headers.get("authorization") ?? "";
-  return header === `Bearer ${secret}`;
+  const supplied = header.startsWith("Bearer ") ? header.slice(7) : "";
+  if (!supplied) return false;
+  return timingSafeEqual(
+    createHash("sha256").update(secret).digest(),
+    createHash("sha256").update(supplied).digest()
+  );
 }
 
 /** Kirim notifikasi in-app + web push untuk satu user. */
@@ -156,7 +162,7 @@ async function processExamReminders(): Promise<{ sent: number; errors: string[] 
         "exam_reminder",
         "Besok ujian! 📚",
         `Ujian "${row.title}" (${row.subject}) besok — siapkan catatanmu di Eureka!`,
-        `/dashboard?subject=${encodeURIComponent(row.subject ?? "")}`
+        `/dashboard?subject=${encodeURIComponent(row.subject ?? "")}&exam=${encodeURIComponent(String(row.id))}`
       );
       sent++;
     } catch (e) {

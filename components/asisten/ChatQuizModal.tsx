@@ -113,7 +113,7 @@ export default function ChatQuizModal({
       onClick={onClose}
     >
       <div
-        className="card-clay m-auto w-full max-w-lg max-h-[80dvh] overflow-y-auto sm:max-h-[85vh] p-3 sm:!p-6 rounded-clay !shadow-none"
+        className="card-clay m-auto w-full max-w-lg max-h-[82dvh] overflow-y-auto sm:max-h-[85dvh] p-4 sm:!p-6 rounded-clay !shadow-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 sm:mb-4 flex items-center justify-between">

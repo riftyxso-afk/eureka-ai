@@ -59,7 +59,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
     const action = String(body?.action ?? "");
-    const xp = Math.max(0, Number(body?.xp ?? 0) || 0);
+    ensureRateLimitPrune();
+    const xp = Math.min(50, Math.max(0, Number(body?.xp ?? 0) || 0));
     const noteId = String(body?.noteId ?? "");
     const label = String(body?.label ?? "");
 
@@ -71,6 +72,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "activity") {
+      if (!checkRateLimit(`progress-act:${auth.userId}`, 30, 60_000).ok) {
+        return NextResponse.json({ error: "Terlalu banyak aktivitas tercatat dalam 1 menit." }, { status: 429 });
+      }
       const { levelUp } = await recordActivity(userId, xp, label || undefined);
       const stats: ProgressStats = await getStats(userId);
       return NextResponse.json({ ok: true, stats, levelUp });

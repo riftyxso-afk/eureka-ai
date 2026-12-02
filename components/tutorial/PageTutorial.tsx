@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, CircleHelp, X } from "lucide-react";
 import { getUserId } from "@/lib/identity";
 import { guideForPath, PAGE_GUIDES, type PageGuideId } from "@/lib/pageGuides";
 import { PAGE_TOURS, type GuideStep } from "@/lib/pageGuideTours";
+import { canAutoShowModal, markAutoModalShown } from "@/lib/promoSessionGuard";
 import "./page-tutorial.css";
 
 const seenInTab = new Set<string>();
@@ -89,11 +90,11 @@ function Tour({ id, phase }: { id: PageGuideId; phase: string }) {
     const onRequest = (event: Event) => { if ((event as CustomEvent).detail === id) start(); };
     window.addEventListener(OPEN_GUIDE_EVENT, onRequest);
     let timer: ReturnType<typeof setInterval> | undefined;
-    if (!seen) timer = setInterval(() => {
-      if (seenInTab.has(storageKey)) { clearInterval(timer); return; }
+    if (!seen && canAutoShowModal()) timer = setInterval(() => {
+      if (seenInTab.has(storageKey) || !canAutoShowModal()) { clearInterval(timer); return; }
       if (document.hidden || visibleTarget(".momo-splash") || document.querySelector("[data-eureka-tour], dialog[open]:not(.study-live-inline), [aria-modal=true]") || document.activeElement?.matches("input,textarea,[contenteditable=true]")) return;
       if (document.querySelector("[aria-busy=true]")) return;
-      if (start()) clearInterval(timer);
+      if (start()) { markAutoModalShown(); clearInterval(timer); }
     }, 900);
     return () => { clearInterval(timer); window.removeEventListener(OPEN_GUIDE_EVENT, onRequest); };
   }, [id, phase, start]);

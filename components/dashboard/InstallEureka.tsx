@@ -2,13 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { prepareInstalledAccount } from "@/lib/installedAccount";
+import { canAutoShowModal, markAutoModalShown } from "@/lib/promoSessionGuard";
 import "./install-eureka.css";
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 const SEEN = "eureka:install-guide:v1";
 
 export default function InstallEureka() {
+  const pathname = (usePathname() ?? "").replace(/^\/(id|en)(?=\/)/, "");
+  const isHomeDashboard = pathname === "/dashboard-v2" || pathname === "/dashboard-v2/";
   const dialog = useRef<HTMLDialogElement>(null);
   const touchStart = useRef<number | null>(null);
   const [platform, setPlatform] = useState<"ios" | "android">("android");
@@ -18,6 +22,7 @@ export default function InstallEureka() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [accountReady, setAccountReady] = useState(false);
+
   async function prepare(copy = false) {
     if (busy) return false;
     setBusy(true);
@@ -39,6 +44,7 @@ export default function InstallEureka() {
       return false;
     } finally { setBusy(false); }
   }
+
   useEffect(() => {
     const standalone = matchMedia("(display-mode: standalone)");
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -53,19 +59,22 @@ export default function InstallEureka() {
     standalone.addEventListener("change", update);
     return () => { window.removeEventListener("beforeinstallprompt", before); window.removeEventListener("appinstalled", installed); standalone.removeEventListener("change", update); };
   }, []);
+
   useEffect(() => {
-    if (!available) return;
+    if (!available || !isHomeDashboard) return;
     let seen = true;
     try { seen = !!localStorage.getItem(SEEN); } catch { /* Manual trigger remains available. */ }
-    if (seen) return;
-    // Wait until another tutorial has closed before offering installation.
+    if (seen || !canAutoShowModal()) return;
     const timer = window.setInterval(() => {
-      if (document.querySelector("dialog[open]")) return;
+      if (!canAutoShowModal()) { window.clearInterval(timer); return; }
+      if (document.querySelector("dialog[open], [data-eureka-tour]")) return;
+      markAutoModalShown();
       dialog.current?.showModal();
       window.clearInterval(timer);
-    }, 2500);
+    }, 2800);
     return () => window.clearInterval(timer);
-  }, [available]);
+  }, [available, isHomeDashboard]);
+
   function close() { dialog.current?.close(); try { localStorage.setItem(SEEN, "seen"); } catch {} }
   async function install() {
     if (!prompt || busy) return;
@@ -91,7 +100,7 @@ export default function InstallEureka() {
     ["Pilih instal aplikasi", "Ketuk menu ⋮ di Chrome, lalu pilih Instal aplikasi atau Tambahkan ke layar utama.", "⋮  Menu browser"],
     ["Eureka siap di layar utama", "Konfirmasikan Instal atau Tambah. Ikon Momo akan muncul di layar utama atau daftar aplikasi HP.", "+ Tambahkan Eureka"],
   ];
-  if (!available) return null;
+  if (!available || !isHomeDashboard) return null;
   return <>
     <button className="eureka-install-trigger" type="button" onClick={() => { setStep(0); setMessage(""); dialog.current?.showModal(); }} aria-haspopup="dialog">Tambah ke layar utama</button>
     <dialog className="eureka-install-dialog" ref={dialog} aria-labelledby="install-title" onCancel={event => { event.preventDefault(); close(); }}>

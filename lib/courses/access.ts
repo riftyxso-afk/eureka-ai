@@ -1,5 +1,5 @@
-import { requireAuth, requirePro } from "@/lib/assistant/auth";
-/** Development opens courses to signed-in testers; production retains the plan policy. */
+import { requireAuth } from "@/lib/assistant/auth";
+/** Curated courses are open to all signed-in learners; personal AI course creation enforces Pro separately. */
 export function requireCourseAccess(header: string | null) {
-  return process.env.NODE_ENV === "development" ? requireAuth(header) : requirePro(header);
+  return requireAuth(header);
 }

@@ -29,7 +29,7 @@ export type FriendRelation =
   | "outgoing"
   | "none";
 
-function mapUser(row: any): FriendUser {
+function mapUser(row: { id: string; name?: string | null; username?: string | null; created_at: string }): FriendUser {
   return {
     id: row.id,
     name: row.name ?? "Pengguna",
@@ -44,25 +44,35 @@ export async function ensureUser(
   name: string
 ): Promise<FriendUser> {
   const client = db();
-  const cleanName = name.trim().slice(0, 60) || "Pengguna";
+  const trimmedName = name.trim().slice(0, 60);
 
-  const { data: row } = await client
+  const { data: existing } = await client
     .from("users")
-    .update({ name: cleanName })
+    .select("*")
     .eq("id", id)
-    .select()
     .maybeSingle();
 
-  if (row) return mapUser(row);
+  if (existing) {
+    if (trimmedName && (!existing.name || existing.name === "Pengguna")) {
+      const { data: updated } = await client
+        .from("users")
+        .update({ name: trimmedName })
+        .eq("id", id)
+        .select("*")
+        .maybeSingle();
+      if (updated) return mapUser(updated);
+    }
+    return mapUser(existing);
+  }
 
-  // Row belum ada (mis. akun dibuat tanpa trigger) — buat minimal.
+  const fallbackName = trimmedName || "Pengguna";
   const { data: inserted, error } = await client
     .from("users")
-    .insert({ id, email: `${id}@eureka.local`, name: cleanName })
-    .select()
+    .insert({ id, email: `${id}@eureka.local`, name: fallbackName })
+    .select("*")
     .maybeSingle();
   if (error || !inserted) {
-    return { id, name: cleanName, createdAt: new Date().toISOString() };
+    return { id, name: fallbackName, createdAt: new Date().toISOString() };
   }
   return mapUser(inserted);
 }
@@ -128,11 +138,22 @@ export async function sendFriendRequest(
   const cleanName = toName.trim().slice(0, 60).replace(/^@+/, "");
   if (!cleanName) throw new Error("Nama teman kosong.");
 
-  const { data: target } = await client
+  let { data: target } = await client
     .from("users")
     .select("id, name, username, created_at")
-    .or(`name.ilike.${cleanName},username.ilike.${cleanName}`)
+    .eq("username", cleanName.toLowerCase())
     .maybeSingle();
+
+  if (!target) {
+    const escapedName = cleanName.replace(/[\\%_]/g, "\\$&");
+    const byName = await client
+      .from("users")
+      .select("id, name, username, created_at")
+      .ilike("name", escapedName)
+      .limit(1)
+      .maybeSingle();
+    target = byName.data ?? null;
+  }
 
   if (!target) {
     throw new Error(
@@ -211,7 +232,7 @@ async function listRequests(
 
   if (error) throw error;
 
-  const ids = (data ?? []).map((f: any) => f[other]);
+  const ids = (data ?? []).map((f: Record<string, string>) => f[other]);
   if (ids.length === 0) return [];
 
   const { data: rows } = await client

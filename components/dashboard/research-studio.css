@@ -17,7 +17,7 @@
 .studio-chart svg { width: 100%; color: var(--flow-accent); border-block: 1px solid var(--flow-border); background: var(--flow-soft); }
 .studio-chart-label, .studio-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .studio-chart-label { font-size: .76rem; color: var(--flow-muted); margin: 5px 0; }
-.studio-chart table { width: 100%; text-align: start; }
+.studio-chart table { display: block; width: 100%; overflow-x: auto; text-align: start; }
 .studio-chart th, .studio-chart td { padding: 6px; text-align: start; border-bottom: 1px solid var(--flow-border); }
 .studio-project-list, .studio-paper-list { display: grid; gap: 8px; }
 .studio-project-list button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 10px 14px; border-radius: 12px; background: var(--flow-soft); text-align: start; }

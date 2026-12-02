@@ -1,25 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/supabase/admin";
-
-const RATE_LIMIT_STORE = new Map<string, { count: number; resetAt: number }>();
-const RATE_LIMIT_MAX = 10;
-const RATE_LIMIT_WINDOW_MS = 60 * 1000;
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const entry = RATE_LIMIT_STORE.get(ip);
-  if (!entry || now > entry.resetAt) {
-    RATE_LIMIT_STORE.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return true;
-  }
-  if (entry.count >= RATE_LIMIT_MAX) return false;
-  entry.count++;
-  return true;
-}
+import { checkRateLimit, ensureRateLimitPrune, getClientIp } from "@/lib/rateLimit";
 
 function isValidChromeExtensionOrigin(origin: string | null): boolean {
   if (!origin) return false;
-  return /^chrome-extension:\/\//.test(origin);
+  const match = origin.match(/^chrome-extension:\/\/([a-p]{32})$/);
+  if (!match) return false;
+  if (process.env.NODE_ENV !== "production") return true;
+  const allowed = (process.env.EUREKA_EXTENSION_IDS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return allowed.includes(match[1]);
+}
+
+function readJwtExpiryIso(token: string): string {
+  try {
+    const payloadPart = token.split(".")[1];
+    if (!payloadPart) return new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const decoded = JSON.parse(Buffer.from(payloadPart, "base64url").toString("utf8")) as {
+      exp?: unknown;
+    };
+    if (typeof decoded.exp === "number" && Number.isFinite(decoded.exp) && decoded.exp > 0) {
+      return new Date(decoded.exp * 1000).toISOString();
+    }
+  } catch {
+    // fallback default
+  }
+  return new Date(Date.now() + 60 * 60 * 1000).toISOString();
 }
 
 export async function POST(req: NextRequest) {
@@ -28,9 +36,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Origin tidak diizinkan." }, { status: 403 });
   }
 
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  if (!checkRateLimit(ip)) {
-    return NextResponse.json({ ok: false, error: "Terlalu banyak request. Coba lagi nanti." }, { status: 429 });
+  ensureRateLimitPrune();
+  const limit = checkRateLimit(`session-exchange:${getClientIp(req)}`, 10, 60_000);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { ok: false, error: "Terlalu banyak request. Coba lagi nanti." },
+      { status: 429, headers: { "Retry-After": String(Math.ceil(limit.retryAfterMs / 1000)) } }
+    );
   }
 
   let body: { sessionToken?: string };
@@ -41,13 +53,16 @@ export async function POST(req: NextRequest) {
   }
 
   const sessionToken = body.sessionToken?.trim();
-  if (!sessionToken) {
+  if (!sessionToken || sessionToken.length > 8192) {
     return NextResponse.json({ ok: false, error: "sessionToken wajib diisi." }, { status: 400 });
   }
 
   try {
     const supabase = db();
-    const { data: { user }, error } = await supabase.auth.getUser(sessionToken);
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser(sessionToken);
 
     if (error || !user) {
       return NextResponse.json({ ok: false, error: "Session tidak valid atau expired." }, { status: 401 });
@@ -58,7 +73,7 @@ export async function POST(req: NextRequest) {
       userId: user.id,
       email: user.email,
       token: sessionToken,
-      expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      expiresAt: readJwtExpiryIso(sessionToken),
     });
   } catch (e) {
     console.error("[session-exchange] Error:", e);

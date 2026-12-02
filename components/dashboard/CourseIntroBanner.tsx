@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { ArrowRight, X } from "lucide-react";
+import { canAutoShowModal, markAutoModalShown } from "@/lib/promoSessionGuard";
 import "./call-intro-banner.css";
 
 const key = "eureka:course-intro:v1";
@@ -10,12 +11,13 @@ let shown = false;
 export default function CourseIntroBanner({ paused }: { paused: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (paused || shown) return;
+    if (paused || shown || !canAutoShowModal()) return;
     let timer: number;
     const show = () => {
       try { if (localStorage.getItem(key) === "seen") return; } catch { /* use memory */ }
-      if (!dialog.current?.isConnected || shown) return;
-      if (document.visibilityState !== "visible" || document.querySelector("dialog[open]")) { timer = window.setTimeout(show, 600); return; }
+      if (!dialog.current?.isConnected || shown || !canAutoShowModal()) return;
+      if (document.visibilityState !== "visible" || document.querySelector("dialog[open], [data-eureka-tour]")) { timer = window.setTimeout(show, 600); return; }
+      markAutoModalShown();
       dialog.current.showModal();
       shown = true;
       try { localStorage.setItem(key, "seen"); } catch { /* use memory */ }

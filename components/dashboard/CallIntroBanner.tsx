@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef } from "react";
 import { ArrowRight, X } from "lucide-react";
+import { canAutoShowModal, markAutoModalShown } from "@/lib/promoSessionGuard";
 import "./call-intro-banner.css";
 
 const SEEN_KEY = "eureka:call-intro:v1";
@@ -20,17 +21,18 @@ export default function CallIntroBanner({ onTry, paused }: { onTry: () => void; 
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    if (paused || hasSeenBanner()) return;
+    if (paused || hasSeenBanner() || !canAutoShowModal()) return;
     let timer: number;
 
     function showWhenReady() {
       const element = dialog.current;
-      if (!element?.isConnected || hasSeenBanner()) return;
-      if (document.visibilityState !== "visible" || document.querySelector("dialog[open]")) {
+      if (!element?.isConnected || hasSeenBanner() || !canAutoShowModal()) return;
+      if (document.visibilityState !== "visible" || document.querySelector("dialog[open], [data-eureka-tour]")) {
         timer = window.setTimeout(showWhenReady, 600);
         return;
       }
 
+      markAutoModalShown();
       element.showModal();
       shownInPage = true;
       try {

@@ -1,11 +1,11 @@
-import { requireAuth } from "@/lib/assistant/auth";
+import { requireAuth, requirePro } from "@/lib/assistant/auth";
 import { CONNECTORS, connectorById } from "@/lib/connectors/catalog";
 import { connectorStates, oauthConfig, saveTokens } from "@/lib/connectors/server";
 import { db } from "@/lib/supabase/admin";
 import { connectorLimit } from "@/lib/connectors/limit";
 export const runtime = "nodejs";
 export async function POST(request: Request) {
-  const auth = await requireAuth(request.headers.get("authorization"));
+  const auth = await requirePro(request.headers.get("authorization"));
   if (!auth.userId) return Response.json({ error: auth.error }, { status: auth.status });
   const limited = connectorLimit(auth.userId); if (limited) return limited;
   const input = await request.json().catch(() => ({}));
@@ -27,8 +27,13 @@ export async function POST(request: Request) {
       url = "https://api.trello.com/1/members/me?" + new URLSearchParams({key,token});
     }
     if (!url) throw new Error("Validasi provider belum tersedia.");
-    const response = await fetch(url,{headers:{Authorization:(provider.id==="discord"?"Bot ":"Bearer ")+input.token,
-      ...(provider.id==="zotero"?{"Zotero-API-Key":input.token,"Zotero-API-Version":"3"}:{})},signal:AbortSignal.timeout(15000)});
+    const authHeaders: Record<string, string> =
+      provider.id === "trello"
+        ? {}
+        : provider.id === "zotero"
+          ? { "Zotero-API-Key": input.token, "Zotero-API-Version": "3" }
+          : { Authorization: (provider.id === "discord" ? "Bot " : "Bearer ") + input.token };
+    const response = await fetch(url, { headers: authHeaders, signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error("Provider menolak token. Periksa token dan izin aplikasinya.");
     const data = await response.json();
     if (data.ok === false) throw new Error("Token Slack belum valid.");

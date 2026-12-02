@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       plan: {
-        isPremium: user?.is_premium === true,
+        isPremium: Boolean(user?.is_premium === true && (!user?.premium_until || Date.parse(user.premium_until) > Date.now())),
         tier: user?.premium_tier ?? null,
         premiumUntil: user?.premium_until ?? null,
         trialClaimedAt: user?.trial_claimed_at ?? null,

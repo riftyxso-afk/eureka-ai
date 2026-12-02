@@ -1,34 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { requirePro } from "@/lib/assistant/auth";
-import { getNoteWithChunks } from "@/lib/rag/store";
-import { listPresence, setPresence, type CollabRole } from "@/lib/collab";
+import { requireAuth } from "@/lib/assistant/auth";
+import { authorizeNoteAccess, listPresence, setPresence, type CollabRole } from "@/lib/collab";
 
 export const runtime = "nodejs";
 
 const MAX_POLL_SECONDS = 60;
-
-async function ensureNoteExists(noteId: string): Promise<boolean> {
-  const found = await getNoteWithChunks(noteId);
-  return found !== null;
-}
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requirePro(req.headers.get("authorization"));
+    const auth = await requireAuth(req.headers.get("authorization"));
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
     const { id } = await params;
+    const access = await authorizeNoteAccess(id, auth.userId, "viewer");
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
+    }
     const presence = await listPresence(id);
     return NextResponse.json({ presence });
   } catch (e) {
-    const msg = "Gagal memuat kehadiran.";
     console.error("[api/notes/[id]/presence] GET", e);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: "Gagal memuat kehadiran." }, { status: 500 });
   }
 }
 
@@ -37,11 +34,16 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requirePro(req.headers.get("authorization"));
+    const auth = await requireAuth(req.headers.get("authorization"));
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
     const { id } = await params;
+    const access = await authorizeNoteAccess(id, auth.userId, "viewer");
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
+    }
+
     const body = (await req.json().catch(() => null)) as {
       userId?: string;
       name?: string;
@@ -49,14 +51,7 @@ export async function POST(
     } | null;
 
     const userId = auth.userId;
-    if (!(await ensureNoteExists(id))) {
-      return NextResponse.json(
-        { error: "Catatan tidak ditemukan." },
-        { status: 404 }
-      );
-    }
-
-    const role: CollabRole = body?.role === "editor" ? "editor" : "viewer";
+    const role: CollabRole = access.role === "viewer" ? "viewer" : "editor";
     await setPresence(id, userId, {
       name: String(body?.name ?? "Pengguna").slice(0, 60),
       role,
@@ -68,8 +63,7 @@ export async function POST(
       pollInterval: MAX_POLL_SECONDS,
     });
   } catch (e) {
-    const msg = "Gagal memperbarui kehadiran.";
     console.error("[api/notes/[id]/presence] POST", e);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: "Gagal memperbarui kehadiran." }, { status: 500 });
   }
 }

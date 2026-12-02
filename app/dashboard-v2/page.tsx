@@ -30,8 +30,6 @@ import CallIntroBanner from "@/components/dashboard/CallIntroBanner";
 import CourseIntroBanner from "@/components/dashboard/CourseIntroBanner";
 import { apiFetch } from "@/lib/apiClient";
 import { usePremium } from "@/lib/usePremium";
-import { ProLockedCard } from "@/components/ProGate";
-import LoadingStatus from "@/components/ui/LoadingStatus";
 import { getUserId } from "@/lib/identity";
 import { useV2Progress } from "@/components/dashboard/V2Progress";
 import { supabase } from "@/lib/supabase/client";
@@ -50,7 +48,7 @@ import "./simple-home.css";
 import "./study-mode.css";
 
 export default function DashboardV2() {
-  const { isPremium, loading: planLoading, error: planError, refresh: refreshPlan } = usePremium();
+  const { isPremium, loading: planLoading } = usePremium();
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
@@ -91,25 +89,23 @@ export default function DashboardV2() {
           .then((payload) => {
             if (!signal.aborted && payload?.user) setAgentProfile(payload.user);
           });
-        const requests = [profile];
-        if (isPremium) {
-          requests.push(
-            apiFetch(`/api/assistant/sessions?userId=${encoded}`, { signal })
-              .then((res) => res.ok ? res.json() : null)
-              .then((payload) => {
-                if (!signal.aborted && Array.isArray(payload?.sessions)) {
-                  setRecentSessions(payload.sessions.slice(0, 5));
-                }
-              }),
-            apiFetch(`/api/notes?userId=${encoded}`, { signal })
-              .then((res) => res.ok ? res.json() : null)
-              .then((payload) => {
-                if (!signal.aborted && Array.isArray(payload?.notes)) {
-                  setRecentNotes(payload.notes.slice(0, 5));
-                }
-              }),
-          );
-        }
+        const requests = [
+          profile,
+          apiFetch(`/api/assistant/sessions?userId=${encoded}`, { signal })
+            .then((res) => res.ok ? res.json() : null)
+            .then((payload) => {
+              if (!signal.aborted && Array.isArray(payload?.sessions)) {
+                setRecentSessions(payload.sessions.slice(0, 5));
+              }
+            }),
+          apiFetch(`/api/notes?userId=${encoded}`, { signal })
+            .then((res) => res.ok ? res.json() : null)
+            .then((payload) => {
+              if (!signal.aborted && Array.isArray(payload?.notes)) {
+                setRecentNotes(payload.notes.slice(0, 5));
+              }
+            }),
+        ];
         await Promise.allSettled(requests);
       } catch {
         // konteks opsional — tetap gunakan stats lokal & mode aktif
@@ -122,7 +118,7 @@ export default function DashboardV2() {
       request?.abort();
       window.removeEventListener("eureka:profile-updated", loadAgenticContext);
     };
-  }, [isPremium]);
+  }, []);
 
   useEffect(() => {
     setGreetingTick(0);
@@ -246,8 +242,8 @@ export default function DashboardV2() {
     mode,
     effort,
     stats,
-    recentNotes: isPremium ? recentNotes : [],
-    recentSessions: isPremium ? recentSessions : [],
+    recentNotes,
+    recentSessions,
     profile: agentProfile,
     rotationIndex: greetingTick,
   };
@@ -276,9 +272,12 @@ export default function DashboardV2() {
     }
   }
   function submit(text: string, options?: {connector?: string}) {
-    if (!isPremium) { router.push("/dashboard-v2/pricing"); return; }
     if (generation.busy || chatLock.current || attachmentLock.current) return;
-    if (options?.connector) { void askMomo(text.trim(), options.connector); return; }
+    if (options?.connector) {
+      if (!isPremium) { router.push("/dashboard-v2/pricing"); return; }
+      void askMomo(text.trim(), options.connector);
+      return;
+    }
     if (imageAttachment) { void askMomo(text.trim()); return; }
     if (mode === "ask") { void askMomo(text.trim()); return; }
     if (files.length) { setInputError(""); setNoteRequest({ prompt: text.trim() || "Buat catatan dari materi terlampir", files: [...files] }); return; }
@@ -292,13 +291,13 @@ export default function DashboardV2() {
     <header className="dv2-topbar dv2-mode-topbar">
       <V2MobileSidebar desktop />
       <Link className="dv2-brand" href="/dashboard-v2"><Image src="/icons/momo-192.png" alt="" width={32} height={32} className="eureka-brand-mark" />eureka! <span>V2 · Beta</span></Link>
-      <nav aria-label="Navigasi Dashboard V2" className="dv2-topnav"><Link href={isPremium ? "/dashboard-v2/catatan" : "/dashboard-v2/pricing"}><FolderOpen trigger="parent" size={16} />Catatan</Link><Link href="/dashboard-v2/tanya-momo"><MessageCircle trigger="parent" size={16} />Tanya Momo</Link></nav>
+      <nav aria-label="Navigasi Dashboard V2" className="dv2-topnav"><Link href="/dashboard-v2/catatan"><FolderOpen trigger="parent" size={16} />Catatan</Link><Link href="/dashboard-v2/tanya-momo"><MessageCircle trigger="parent" size={16} />Tanya Momo</Link></nav>
       <div className="dv2-workspace-toggle" role="group" aria-label="Mode Eureka" data-workspace={workspace}>
         <span aria-hidden="true" />
         <button type="button" aria-pressed={workspace === "chat"} onClick={() => selectWorkspace("chat")}>Chat</button>
         <button type="button" aria-pressed={workspace === "study"} onClick={() => selectWorkspace("study")}>Belajar</button>
       </div>
-      <div className="dv2-account"><PageTutorial guideId={workspace === "study" ? "study-mode" : "dashboard"} /><Link href="/dashboard-v2/aktivitas" className="dv2-stat dv2-streak"><Flame trigger="parent" size={16} />{stats ? `${stats.streak} hari` : "Streak"}</Link><Link href="/dashboard-v2/profil" className="dv2-stat dv2-level"><Trophy trigger="parent" size={16} />{stats ? `Level ${stats.level}` : "Profil"}</Link><Link href="/dashboard-v2/pricing" className="dv2-stat dv2-upgrade"><Crown trigger="parent" size={16} />Upgrade</Link></div>
+      <div className="dv2-account"><PageTutorial guideId={workspace === "study" ? "study-mode" : "dashboard"} /><Link href="/dashboard-v2/aktivitas" className="dv2-stat dv2-streak"><Flame trigger="parent" size={16} />{stats ? `${stats.streak} hari` : "Streak"}</Link><Link href="/dashboard-v2/profil" className="dv2-stat dv2-level"><Trophy trigger="parent" size={16} />{stats ? `Level ${stats.level}` : "Profil"}</Link><Link href="/dashboard-v2/pricing" className="dv2-stat dv2-upgrade"><Crown trigger="parent" size={16} />{isPremium ? "Pro" : "Upgrade"}</Link></div>
     </header>
     <main className="dv2-main">
       {noteRequest && <section className="dv2-note-options" aria-label="Atur catatan sebelum membuat"><NoteCreateWizardPanel prompt={noteRequest.prompt} onClose={() => setNoteRequest(null)} onStart={startConfiguredNote} /></section>}
@@ -318,8 +317,7 @@ export default function DashboardV2() {
             <p className="dv2-greeting-sub">{greeting.subline}</p>
           </div>
         </div>
-        <div className={`dv2-compose-area${!planLoading && !isPremium ? " is-pro-locked" : ""}`}>
-          {planLoading ? <LoadingStatus stage="synchronizing" detail="Memeriksa paketmu" /> : planError ? <div className="eureka-pro-lock"><p role="alert">{planError}</p><button type="button" className="eureka-pro-cta" onClick={() => void refreshPlan()}>Coba lagi</button></div> : !isPremium ? <ProLockedCard /> : <>
+        <div className="dv2-compose-area">
           {generation.job ? <PromptNoteProgress generation={generation} /> : <>
           {imageAttachment && <div className="mb-3 flex items-center gap-3 rounded-xl p-2" aria-label="Gambar terlampir"><img src={imageAttachment.dataUrl} alt="Preview lampiran" className="h-16 w-16 rounded-lg object-cover" /><span className="min-w-0 flex-1 truncate text-sm">{imageAttachment.filename}</span><button type="button" disabled={openingChat} aria-label="Hapus gambar" onClick={() => setImageAttachment(null)}>Hapus</button></div>}
           {preparingImage && <p role="status" className="mb-2 text-sm">Menyiapkan gambar...</p>}
@@ -328,7 +326,7 @@ export default function DashboardV2() {
             <PromptBar clearOnSend={false} value={draft} onDraftChange={setDraft}
               placeholder={mode === "ask" ? "Tanya Momo apa saja…" : "Tulis topik atau tempel tautan materi…"}
               onSend={submit} disabled={openingChat || preparingImage} background="transparent" color="var(--v2-ink)"
-              menuBackground="var(--v2-popover)" sparkColor="transparent" width={700}
+              menuBackground="var(--v2-popover)" sparkColor="transparent" width={880}
               models={[]} efforts={["Kilat", "Seimbang", "Mendalam"]} defaultEffort={effort}
               onEffortChange={setEffort} commands={[]}
               leadingSlot={<div className="dv2-mode-slider" role="group" aria-label="Mode prompt" data-mode={mode}>
@@ -342,7 +340,13 @@ export default function DashboardV2() {
                   onText={text => { setInputError(""); setDraft(previous => previous + (previous && !/\s$/.test(previous) ? " " : "") + text); }}
                   onError={setInputError} />}
               sources={[
-                ...(mode === "ask" && !openingChat ? [{ key: "momo-call", name: "Panggilan Momo atau Lala", description: "Panggilan suara dan kamera untuk Lala", icon: <PhoneCall size={16} />, action: () => setCallOpen("default") }] : []),
+                ...(mode === "ask" && !openingChat ? [{
+                  key: "momo-call",
+                  name: "Panggilan Momo atau Lala",
+                  description: !planLoading && !isPremium ? "Eureka Pro · Panggilan suara & kamera" : "Panggilan suara dan kamera untuk Lala",
+                  icon: <PhoneCall size={16} />,
+                  action: () => isPremium ? setCallOpen("default") : router.push("/dashboard-v2/pricing"),
+                }] : []),
                 { key: "upload", name: "Unggah materi", description: "Foto, dokumen, slide, atau audio", icon: <Upload size={16} /> },
                 { key: "web", name: "Tautan web", description: "Ringkas artikel menjadi catatan", icon: <Globe trigger="parent" size={16} /> },
                 { key: "youtube", name: "YouTube", description: "Pelajari isi video", icon: <span className="dv2-youtube-logo" aria-hidden="true" /> },
@@ -354,9 +358,8 @@ export default function DashboardV2() {
         {inputError && <p className="dv2-error" role="alert">{inputError}</p>}
         {openingChat && <p className="dv2-chat-opening" role="status">Membuka percakapan…</p>}
         </>}
-        </>}
         </div>
-        {clientNow && !planLoading && isPremium && !openingChat && !generation.busy && (greeting.primaryAction || greeting.secondaryAction) && (
+        {clientNow && !openingChat && !generation.busy && (greeting.primaryAction || greeting.secondaryAction) && (
           <div className="dv2-agentic-actions" aria-label="Rekomendasi langkah belajar">
             {greeting.primaryAction && (
               <button
@@ -385,7 +388,8 @@ export default function DashboardV2() {
 
     </main>
     <ProfileChecklist />
-    {isPremium && <><CallIntroBanner paused={Boolean(callOpen || openingChat || generation.busy || workspace === "study")} onTry={() => setCallOpen("chat")} /><CourseIntroBanner paused={Boolean(callOpen || openingChat || generation.busy || workspace === "study")} /></>}
+    <CourseIntroBanner paused={Boolean(callOpen || openingChat || generation.busy || workspace === "study")} />
+    {isPremium && <CallIntroBanner paused={Boolean(callOpen || openingChat || generation.busy || workspace === "study")} onTry={() => setCallOpen("chat")} />}
     <AiCallModal open={callOpen !== null} chat={callOpen === "chat"} onClose={() => setCallOpen(null)} />
     <input ref={fileInput} className="sr-only" type="file" multiple aria-label="Lampirkan materi belajar" accept="image/*,.pdf,.doc,.docx,.ppt,.pptx,.xlsx,.xls,.csv,.txt,.md,.rtf,.odt,.mp3,.wav,.m4a,.ogg,.flac,.aac,.mp4,.webm,.mov" onChange={event => { attach(event.target.files); event.target.value = ""; }} />
   </div>;

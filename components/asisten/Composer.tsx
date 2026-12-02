@@ -3,7 +3,9 @@ import DocumentLogo from "@/components/ui/DocumentLogo";
 import { connectorForPrompt } from "@/lib/connectors/intent";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
+import { usePremium } from "@/lib/usePremium";
 import { BorderBeam } from "border-beam";
 import PromptBar, { type PromptModel, type PromptSource } from "./reactbits/PromptBar";
 import { DAHONO_LOGO, FLAGSHIP_PROMPT_COST, FLAGSHIP_STARTING_CREDITS, type DahonoModel } from "@/lib/assistant/dahonoModels";
@@ -295,6 +297,8 @@ export default function Composer({
   onSend,
   onStop,
 }: ComposerProps) {
+  const router = useRouter();
+  const { isPremium, loading: planLoading } = usePremium();
   const [text, setText] = useState("");
   // Catatan yang ter-lampirkan sejak awal (mis. dari tombol "Tanya AI").
   const [mentionIds, setMentionIds] = useState<string[]>(initialMentions);
@@ -644,15 +648,28 @@ export default function Composer({
   if (reactBits) {
     const models: PromptModel[] = [
       { key: "auto", name: "Otomatis", logo: "/logo.png", description: "Eureka memilih model mengikuti effort" },
-      ...dahono.models.map(model => ({ key: model.id, name: model.name, logo: model.logo,
-        group: model.tier === "flagship" ? "Flagship" : "Reguler",
-        description: `Dahono · ${model.vision ? "Teks + Vision" : "Teks"}`,
-        tag: !dahono.ready ? "Belum aktif" : model.tier === "flagship" ? `${FLAGSHIP_PROMPT_COST} kredit` : undefined,
-        disabled: !dahono.ready || (model.tier === "flagship" && (dahono.credits ?? 0) < FLAGSHIP_PROMPT_COST) })),
+      ...dahono.models.map(model => {
+        const flagshipProOnly = model.tier === "flagship" && !planLoading && !isPremium;
+        return {
+          key: model.id,
+          name: model.name,
+          logo: model.logo,
+          group: model.tier === "flagship" ? "Flagship" : "Reguler",
+          description: `Dahono · ${model.vision ? "Teks + Vision" : "Teks"}`,
+          tag: !dahono.ready ? "Belum aktif" : flagshipProOnly ? "Eureka Pro" : model.tier === "flagship" ? `${FLAGSHIP_PROMPT_COST} kredit` : undefined,
+          disabled: !dahono.ready || flagshipProOnly || (model.tier === "flagship" && (dahono.credits ?? 0) < FLAGSHIP_PROMPT_COST),
+        };
+      }),
     ];
     if (!dahono.models.length) models.push({ key: "dahono-unavailable", name: "Dahono", logo: DAHONO_LOGO, tag: "Belum tersedia", disabled: true });
     const sources: PromptSource[] = [
-      ...(onCall && !sending ? [{ key: "momo-call", name: "Panggilan Momo atau Lala", description: "Panggilan suara dan kamera untuk Lala", icon: <PhoneCall trigger="parent" size={16} />, action: onCall }] : []),
+      ...(onCall && !sending ? [{
+        key: "momo-call",
+        name: "Panggilan Momo atau Lala",
+        description: !planLoading && !isPremium ? "Eureka Pro · Panggilan suara & kamera" : "Panggilan suara dan kamera untuk Lala",
+        icon: <PhoneCall trigger="parent" size={16} />,
+        action: () => isPremium ? onCall() : router.push("/dashboard-v2/pricing"),
+      }] : []),
       { key: "file", name: "Foto & file", description: "Pilih dari perangkat", icon: <Paperclip trigger="parent" size={16} />, attach: true },
       ...notes.filter((note) => !mentionIds.includes(note.id)).map((note) => ({ key: `note:${note.id}`, name: note.title, description: note.subject || "Catatan", icon: <BookOpen trigger="parent" size={16} /> })),
     ];
@@ -671,7 +688,7 @@ export default function Composer({
           value={text} onDraftChange={setText} disabled={disabled} busy={sending} placeholder={placeholder ?? "Tanya Eureka apa saja…"}
           sources={sources} commands={[{ key: "quiz", name: "/kuis", description: "Buat kuis dari percakapan" }, { key: "cards", name: "/card", description: "Buat kartu hafalan" }]}
           models={models} defaultModel={initialModel ?? "auto"} efforts={["Kilat", "Seimbang", "Mendalam"]} defaultEffort={initialMomoMode === "fast" ? "Kilat" : initialMomoMode === "deep" ? "Mendalam" : "Seimbang"}
-          modelCreditLabel={dahono.credits !== null ? `${dahono.credits}/${FLAGSHIP_STARTING_CREDITS} kredit Flagship` : undefined}
+          modelCreditLabel={isPremium && dahono.credits !== null ? `${dahono.credits}/${FLAGSHIP_STARTING_CREDITS} kredit Flagship` : undefined}
           onEffortChange={(effort) => onMomoModeChange?.(effort === "Kilat" ? "fast" : effort === "Mendalam" ? "deep" : "normal")}
           onSourcesOpen={() => setMentionOpen(true)} onAttach={() => fileInputRef.current?.click()}
           onSourceSelect={(source) => { if (source.key.startsWith("note:")) setMentionIds((ids) => [...new Set([...ids, source.key.slice(5)])]); setMentionOpen(false); }}
@@ -680,17 +697,17 @@ export default function Composer({
             onSend({ question, connector: options.connector, mentions: mentionIds, attachment: attachment ?? null, model: options.model && !options.model.disabled && options.model.key !== "auto" ? options.model.key : undefined, speedMode: options.effort === "Kilat" ? "fast" : options.effort === "Mendalam" ? "deep" : "normal", reasoning, solveThenGuide: stgOnce || undefined });
             setMentionIds([]); setAttachment(null); setAttachError(null); setStgOnce(false);
           }}
-          onStop={onStop} background="rgb(var(--clay-cream))" color="rgb(var(--clay-dark))" menuBackground="rgb(var(--clay-cream))" sparkColor="#a983e8" width={760} radius={18} maxRows={5}
+          onStop={onStop} background="rgb(var(--clay-cream))" color="rgb(var(--clay-dark))" menuBackground="rgb(var(--clay-cream))" sparkColor="#a983e8" width={860} radius={18} maxRows={5}
           voiceSlot={speechInput}
         />
-        {showMultiAgentToggle && <button type="button" className="eureka-prompt-multi" aria-pressed={multiAgentOn} onClick={() => onMultiAgentToggle?.(!multiAgentOn)}>Multi Agent: {multiAgentOn ? "Aktif" : "Nonaktif"}</button>}
+        {showMultiAgentToggle && <button type="button" className="eureka-prompt-multi" aria-pressed={isPremium && multiAgentOn} onClick={() => isPremium ? onMultiAgentToggle?.(!multiAgentOn) : router.push("/dashboard-v2/pricing")}>Multi Agent: {!planLoading && !isPremium ? "Pro" : multiAgentOn ? "Aktif" : "Nonaktif"}</button>}
       </div>
     );
   }
 
   return (
     <div className="sticky bottom-0 z-20 bg-gradient-to-t from-clay-beige via-clay-beige/95 to-transparent px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-4 sm:pt-6">
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-[860px]">
         {/* Chip mention + lampiran file */}
         {(mentionIds.length > 0 || attachment || attachError) && (
           <div className="mb-2 flex flex-wrap items-center gap-1.5">

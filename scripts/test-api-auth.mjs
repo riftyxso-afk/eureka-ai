@@ -15,6 +15,7 @@ function authFor(environment, configured = false, premium = false) {
     process: { env: { NODE_ENV: environment, ALLOW_INSECURE_DEV_AUTH: "true" } },
     require: name => name === "../premium" ? {
       getPremiumStatus: async () => ({ isPremium: premium }),
+      hasPremiumAccess: async () => premium,
     } : ({
       isSupabaseConfigured: () => configured,
       db: () => ({

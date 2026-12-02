@@ -325,18 +325,29 @@ html:has([data-eureka-tour]) .profile-setup {
   visibility: hidden;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 700px) {
+  html:has(input:focus, textarea:focus, [contenteditable="true"]:focus) .profile-setup {
+    opacity: 0;
+    pointer-events: none;
+  }
   .profile-setup {
-    left: 12px;
+    left: max(12px, env(safe-area-inset-left));
     bottom: max(12px, env(safe-area-inset-bottom));
     width: min(308px, calc(100vw - 24px));
+  }
+  .profile-setup-card {
+    max-height: min(380px, 52dvh);
   }
   .profile-setup-item {
     min-height: 44px;
   }
-  .profile-setup-icon-btn,
+  .profile-setup-icon-btn {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
   .profile-setup-hide-link {
-    min-height: 36px;
+    min-height: 40px;
   }
   .profile-setup-reopen,
   .profile-setup-reopen-dismiss {

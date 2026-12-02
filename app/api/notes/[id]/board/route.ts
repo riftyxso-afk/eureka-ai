@@ -1,37 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { requirePro } from "@/lib/assistant/auth";
-import { getNoteWithChunks } from "@/lib/rag/store";
+import { requireAuth } from "@/lib/assistant/auth";
 import {
   addBoardStroke,
   clearBoard,
   getBoard,
   type BoardStroke,
 } from "@/lib/whiteboard-store";
-import { listPresence } from "@/lib/collab";
+import { authorizeNoteAccess, listPresence } from "@/lib/collab";
 
 export const runtime = "nodejs";
-
-async function ensureNoteExists(noteId: string): Promise<boolean> {
-  const found = await getNoteWithChunks(noteId);
-  return found !== null;
-}
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requirePro(req.headers.get("authorization"));
+    const auth = await requireAuth(req.headers.get("authorization"));
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
     const { id } = await params;
-    if (!(await ensureNoteExists(id))) {
-      return NextResponse.json(
-        { error: "Catatan tidak ditemukan." },
-        { status: 404 }
-      );
+    const access = await authorizeNoteAccess(id, auth.userId, "viewer");
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
     }
     const [board, presence] = await Promise.all([
       getBoard(id),
@@ -43,9 +35,8 @@ export async function GET(
       presence: Object.values(presence),
     });
   } catch (e) {
-    const msg = "Gagal memuat papan tulis.";
     console.error("[api/notes/[id]/board] GET", e);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: "Gagal memuat papan tulis." }, { status: 500 });
   }
 }
 
@@ -54,16 +45,14 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requirePro(req.headers.get("authorization"));
+    const auth = await requireAuth(req.headers.get("authorization"));
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
     const { id } = await params;
-    if (!(await ensureNoteExists(id))) {
-      return NextResponse.json(
-        { error: "Catatan tidak ditemukan." },
-        { status: 404 }
-      );
+    const access = await authorizeNoteAccess(id, auth.userId, "editor");
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
     }
 
     const body = (await req.json().catch(() => null)) as {
@@ -73,14 +62,14 @@ export async function POST(
 
     if (body?.action === "stroke" && body.stroke) {
       const s = body.stroke;
-      if (!Array.isArray(s.points) || s.points.length < 2) {
+      if (!Array.isArray(s.points) || s.points.length < 2 || s.points.length > 1000) {
         return NextResponse.json(
           { error: "Goresan tidak valid." },
           { status: 400 }
         );
       }
       const stroke = await addBoardStroke(id, {
-        authorId: String(s.authorId ?? "").slice(0, 40),
+        authorId: auth.userId,
         authorName: String(s.authorName ?? "Pengguna").slice(0, 60),
         color: String(s.color ?? "#3B2F2F").slice(0, 20),
         size: Math.min(30, Math.max(1, Number(s.size) || 3)),
@@ -102,8 +91,7 @@ export async function POST(
       { status: 400 }
     );
   } catch (e) {
-    const msg = "Gagal menyimpan papan tulis.";
     console.error("[api/notes/[id]/board] POST", e);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: "Gagal menyimpan papan tulis." }, { status: 500 });
   }
 }

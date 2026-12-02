@@ -1,16 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyTurnstileToken } from "@/lib/captcha";
+import { checkRateLimit, ensureRateLimitPrune, getClientIp } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
  * POST /api/auth/verify-captcha — verifikasi token Cloudflare Turnstile.
- *
- * Dipakai sebelum aksi yang butuh perlindungan bot (mis. login kata sandi).
- * Bila Turnstile belum dikonfigurasi → lolos (mode dev/demo).
  */
 export async function POST(req: NextRequest) {
+  ensureRateLimitPrune();
+  const limit = checkRateLimit(`verify-captcha:${getClientIp(req)}`, 20, 60_000);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { ok: false, error: "Terlalu banyak percobaan verifikasi. Coba lagi sebentar." },
+      { status: 429, headers: { "Retry-After": String(Math.ceil(limit.retryAfterMs / 1000)) } }
+    );
+  }
+
   const body = (await req.json().catch(() => null)) as {
     captchaToken?: unknown;
   } | null;

@@ -15,6 +15,8 @@ import { studyGoalPrompt } from "@/lib/study-goal";
 import { useDashboardNotes } from "@/components/dashboard/useDashboardNotes";
 import { openStudyChat } from "@/lib/study-chat-pending";
 import { getUserId } from "@/lib/identity";
+import { usePremium } from "@/lib/usePremium";
+import { ProLockedCard } from "@/components/ProGate";
 
 const examples = [
   { title: "Siap ulangan dalam 7 hari", body: "Susun bab, cari sumber, dan ulangi konsep yang masih sulit.", prompt: "Persiapan ulangan persamaan kuadrat", art: "map" },
@@ -31,6 +33,7 @@ function focusKey() {
 }
 export default function StudyMode({ active }: { active: boolean }) {
   const router = useRouter();
+  const { isPremium, loading: planLoading } = usePremium();
   const input = useRef<HTMLTextAreaElement>(null);
   const [goal, setGoal] = useState("");
   const [opening, setOpening] = useState(false);
@@ -102,6 +105,12 @@ export default function StudyMode({ active }: { active: boolean }) {
   return (
     <section hidden={!active} className="dv2-study-mode" aria-labelledby="dv2-study-title">
       <div className="dv2-study-workspace">
+        {!planLoading && !isPremium ? (
+          <ProLockedCard
+            title="Mode Belajar Riset & Computer Use"
+            description="Riset multi-sumber otomatis (web, berita, paper, video), susun dokumen PDF/Word siap unduh, petakan konsep interaktif, dan gunakan browser live bersama Momo di Eureka Pro."
+          />
+        ) : <>
         <h1 id="dv2-study-title">Apa yang ingin kamu kuasai?</h1>
         <form className="dv2-study-composer" onSubmit={event => { event.preventDefault(); void submitGoal(); }}>
           <div className="dv2-study-input">
@@ -138,6 +147,7 @@ export default function StudyMode({ active }: { active: boolean }) {
             })}
           </div>
         </section>
+        </>}
       </div>
     </section>
   );

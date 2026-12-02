@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { requirePro } from "@/lib/assistant/auth";
-import { getNoteWithChunks } from "@/lib/rag/store";
+import { requireAuth } from "@/lib/assistant/auth";
 import {
   acceptInvite,
   addCollaborator,
+  authorizeNoteAccess,
   getNoteCollab,
   removeCollaborator,
   type CollabRole,
@@ -12,26 +12,19 @@ import {
 
 export const runtime = "nodejs";
 
-async function ensureNoteExists(noteId: string): Promise<boolean> {
-  const found = await getNoteWithChunks(noteId);
-  return found !== null;
-}
-
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requirePro(req.headers.get("authorization"));
+    const auth = await requireAuth(req.headers.get("authorization"));
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
     const { id } = await params;
-    if (!(await ensureNoteExists(id))) {
-      return NextResponse.json(
-        { error: "Catatan tidak ditemukan." },
-        { status: 404 }
-      );
+    const access = await authorizeNoteAccess(id, auth.userId, "owner");
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
     }
     const collab = await getNoteCollab(id);
     return NextResponse.json({
@@ -39,9 +32,8 @@ export async function GET(
       collaborators: collab.collaborators,
     });
   } catch (e) {
-    const msg = "Gagal memuat kolaborasi.";
     console.error("[api/notes/[id]/collab] GET", e);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: "Gagal memuat kolaborasi." }, { status: 500 });
   }
 }
 
@@ -50,7 +42,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requirePro(req.headers.get("authorization"));
+    const auth = await requireAuth(req.headers.get("authorization"));
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
@@ -63,11 +55,27 @@ export async function POST(
       collaboratorId?: string;
     } | null;
 
-    if (!(await ensureNoteExists(id))) {
-      return NextResponse.json(
-        { error: "Catatan tidak ditemukan." },
-        { status: 404 }
+    if (body?.action === "join") {
+      const token = String(body.token ?? "").trim();
+      const accepted = await acceptInvite(
+        id,
+        token,
+        auth.userId,
+        typeof body.name === "string" ? body.name : undefined
       );
+      if (!accepted) {
+        return NextResponse.json(
+          { error: "Link undangan tidak valid atau kedaluwarsa." },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    // Semua aksi manajemen kolaborator (invite / remove) wajib pemilik catatan.
+    const access = await authorizeNoteAccess(id, auth.userId, "owner");
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
     }
 
     switch (body?.action) {
@@ -80,29 +88,14 @@ export async function POST(
           );
         }
         const role: CollabRole = body.role === "editor" ? "editor" : "viewer";
-        const { collaborator, inviteToken } = await addCollaborator(
-          id,
-          name,
-          role
-        );
+        const { collaborator, inviteToken } = await addCollaborator(id, name, role);
         return NextResponse.json({
           collaborator,
           inviteLink: `/dashboard/note/${id}?invite=${inviteToken}`,
         });
       }
-      case "join": {
-        const token = String(body.token ?? "");
-        const accepted = await acceptInvite(id, token);
-        if (!accepted) {
-          return NextResponse.json(
-            { error: "Link undangan tidak valid." },
-            { status: 400 }
-          );
-        }
-        return NextResponse.json({ ok: true });
-      }
       case "remove": {
-        const collaboratorId = String(body.collaboratorId ?? "");
+        const collaboratorId = String(body.collaboratorId ?? "").trim();
         if (!collaboratorId) {
           return NextResponse.json(
             { error: "ID kolaborator tidak valid." },
@@ -119,8 +112,7 @@ export async function POST(
         );
     }
   } catch (e) {
-    const msg = "Gagal memproses kolaborasi.";
     console.error("[api/notes/[id]/collab] POST", e);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: "Gagal memproses kolaborasi." }, { status: 500 });
   }
 }

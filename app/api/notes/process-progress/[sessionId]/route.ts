@@ -2,28 +2,52 @@
  * SSE endpoint untuk progress realtime pembuatan catatan.
  * Klien membuka GET /api/notes/process-progress/<sessionId> lalu menerima
  * event `data: {phase, percent, message, timestamp}` setiap ada kemajuan.
- * Stream ditutup otomatis saat percent mencapai 100.
  */
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getProgressEvents } from "@/lib/progressTracker";
+import { checkRateLimit, ensureRateLimitPrune, getClientIp } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const POLL_INTERVAL_MS = 400;
 const MAX_STREAM_MS = 9 * 60 * 1000;
+const SESSION_ID_RE = /^[a-zA-Z0-9_-]{8,80}$/;
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ sessionId: string }> }
 ) {
   const { sessionId } = await params;
-  const encoder = new TextEncoder();
+  if (!SESSION_ID_RE.test(sessionId)) {
+    return NextResponse.json({ error: "sessionId tidak valid." }, { status: 400 });
+  }
 
+  ensureRateLimitPrune();
+  const limit = checkRateLimit(`note-progress:${getClientIp(req)}`, 30, 60_000);
+  if (!limit.ok) {
+    return NextResponse.json({ error: "Terlalu banyak koneksi progress." }, { status: 429 });
+  }
+
+  const encoder = new TextEncoder();
   let cursor = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
   let closed = false;
   let safety: ReturnType<typeof setTimeout> | null = null;
+
+  const cleanup = () => {
+    closed = true;
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+    if (safety) {
+      clearTimeout(safety);
+      safety = null;
+    }
+  };
+
+  req.signal.addEventListener("abort", cleanup, { once: true });
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -35,27 +59,22 @@ export async function GET(
           try {
             controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
           } catch {
-            closed = true;
-            if (timer) clearInterval(timer);
-            if (safety) clearTimeout(safety);
+            cleanup();
             return;
           }
           if (event.percent >= 100) {
-            closed = true;
-            if (timer) clearInterval(timer);
+            cleanup();
             try {
               controller.enqueue(encoder.encode(`event: done\ndata: {}\n\n`));
               controller.close();
             } catch {
-              // sudah tertutup — abaikan
+              // sudah tertutup
             }
-            if (safety) clearTimeout(safety);
             return;
           }
         }
       };
 
-      // Kirim event yang sudah ada, lalu poll setiap 400 ms
       send();
       if (closed) return;
       timer = setInterval(send, POLL_INTERVAL_MS);
@@ -63,15 +82,13 @@ export async function GET(
         (timer as NodeJS.Timeout).unref();
       }
 
-      // Pengaman: tutup stream bila terlalu lama (maks 9 menit)
       safety = setTimeout(() => {
-        closed = true;
-        if (timer) clearInterval(timer);
+        if (closed) return;
+        cleanup();
         try {
-          controller.enqueue(encoder.encode("event: done\ndata: {}\n\n"));
           controller.close();
         } catch {
-          // abaikan
+          // sudah tertutup
         }
       }, MAX_STREAM_MS);
       if (typeof (safety as NodeJS.Timeout).unref === "function") {
@@ -79,9 +96,7 @@ export async function GET(
       }
     },
     cancel() {
-      closed = true;
-      if (timer) clearInterval(timer);
-      if (safety) clearTimeout(safety);
+      cleanup();
     },
   });
 

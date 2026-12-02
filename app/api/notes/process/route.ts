@@ -187,6 +187,11 @@ export async function POST(req: NextRequest) {
   const tracker = new ProgressTracker(sessionId || randomUUID());
 
   try {
+    // Verifikasi token autentikasi LEBIH DULU sebelum membaca multipart 20MB ke memori.
+    const preAuth = await requireAuth(req.headers.get("authorization"));
+    if ("error" in preAuth) {
+      return NextResponse.json({ error: preAuth.error }, { status: preAuth.status });
+    }
     const form = await req.formData();
     const userId = String(form.get("userId") ?? "").trim().slice(0, 80);
 

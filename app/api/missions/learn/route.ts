@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { requirePro } from "@/lib/assistant/auth";
+import { requireAuth } from "@/lib/assistant/auth";
 import { aiChatJson } from "@/lib/ai";
 import { getNoteWithChunks } from "@/lib/rag/store";
 import { findStudySources, hasZapi } from "@/lib/zapi-study";
@@ -64,7 +64,7 @@ function response(state: State, feedback = "") {
     chapters: state.course.chapters.map((chapter, index) => ({ title: chapter.title, material: index <= state.index ? chapter.material : "" })) });
 }
 export async function POST(req: NextRequest) {
-  const auth = await requirePro(req.headers.get("authorization"));
+  const auth = await requireAuth(req.headers.get("authorization"));
   if (auth.error) return NextResponse.json({ error: auth.error }, { status: auth.status });
   try {
     const body = await req.json();

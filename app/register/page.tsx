@@ -65,7 +65,9 @@ export default function RegisterPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const err = params.get("error");
-    if (err) setError(err);
+    if (err) {
+      import("@/lib/auth").then(({ sanitizeAuthQueryError }) => setError(sanitizeAuthQueryError(err)));
+    }
     const ref = params.get("ref")?.trim().slice(0, 32);
     if (ref) {
       setRefCode(ref);
@@ -396,7 +398,7 @@ export default function RegisterPage() {
                 type="button"
                 onClick={handleSendOtp}
                 disabled={sending || cooldown > 0}
-                className="w-full text-center text-xs font-extrabold text-clay-muted transition-colors hover:text-clay-primary disabled:opacity-50"
+                className="min-h-[44px] w-full text-center text-xs font-extrabold text-clay-muted transition-colors hover:text-clay-primary disabled:opacity-50"
               >
                 {sending
                   ? a.resending

@@ -239,6 +239,9 @@ test("classification failure still runs Computer Use and streams and saves its a
       requestedStudyActivities: () => ({ mindmap: false, quiz: 0, essay: 0, plan: false }),
     },
     "@/lib/learningPreferences": { learningContext: async () => "", observeLearning: async () => false },
+    "@/lib/connectors/tools": { connectorChatContext: async () => "" },
+    "@/lib/assistant/autoWebSearch": { shouldAutoSearch: () => false },
+    "@/lib/assistant/videoUrl": { extractYoutubeVideoId: () => null },
     "@/lib/ai": {
       aiChatJson: async options => {
         if (options.maxTokens === 650) throw Error("Classifier unavailable");

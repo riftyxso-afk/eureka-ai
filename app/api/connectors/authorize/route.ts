@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
-import { requireAuth } from "@/lib/assistant/auth";
+import { requirePro } from "@/lib/assistant/auth";
 import { oauthConfig, seal } from "@/lib/connectors/server";
 import { db } from "@/lib/supabase/admin";
 import { connectorLimit } from "@/lib/connectors/limit";
 export const runtime = "nodejs";
 export async function POST(request: Request) {
-  const auth = await requireAuth(request.headers.get("authorization"));
+  const auth = await requirePro(request.headers.get("authorization"));
   if (!auth.userId) return Response.json({ error: auth.error }, { status: auth.status });
   const limited = connectorLimit(auth.userId); if (limited) return limited;
   try {

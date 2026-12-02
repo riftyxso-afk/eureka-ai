@@ -13,7 +13,8 @@
 .study-chat-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; font-size: .95rem; }
 .study-chat-new { display: grid; place-items: center; width: 44px; height: 44px; flex: none; font-size: 24px; border-radius: 10px; }
 .study-chat-transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 18px 24px 28px; }
-.study-chat-width { width: min(100%, 720px); margin-inline: auto; }
+.study-chat-width { width: min(100%, 880px); margin-inline: auto; }
+.study-chat-width:has(.study-chat-research[open]) { width: min(100%, 1080px); }
 .study-chat-turn { margin-block: 24px; overflow-wrap: anywhere; }
 .study-artifact-link {
   display: inline-flex;
@@ -38,7 +39,7 @@
 .study-chat-response-actions li { margin-block: 6px; overflow-wrap: anywhere; }
 .study-chat-response-actions a { color: var(--learn-accent); text-decoration: underline; text-underline-offset: 3px; }
 .study-chat-footer { padding: 8px 16px max(14px, env(safe-area-inset-bottom)); flex: none; }
-.study-chat-composer { max-width: 720px; margin-inline: auto; }
+.study-chat-composer { max-width: 880px; margin-inline: auto; }
 .study-session .study-conversation .study-chat-header,
 .study-session .study-conversation .study-chat-footer { background: transparent; box-shadow: none; }
 .study-conversation .study-chat-composer .prompt-bar__field { background: transparent; box-shadow: none; }
@@ -88,7 +89,7 @@
 .study-chat-suggestions button > :last-child { flex: none; margin-inline-start: auto; }
 .study-chat-plan label:has(input:checked) span { text-decoration: line-through; color: var(--learn-muted); }
 .study-conversation :is(button,a,summary,input):focus-visible { outline: 2px solid var(--learn-accent); outline-offset: 3px; }
-.study-computer-controls { display: flex; align-items: center; gap: 8px; max-width: 720px; margin: 0 auto 6px; }
+.study-computer-controls { display: flex; align-items: center; gap: 8px; max-width: 880px; margin: 0 auto 6px; }
 .study-computer-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 4px 0 10px; border-radius: 9px; background: var(--learn-surface); font-size: .78rem; color: var(--learn-accent); }
 .study-computer-chip button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 7px; }
 .study-live-inline { position: static; inset: auto; width: 100%; max-width: none; margin: 8px 0; padding: 0; border: 0; border-radius: 10px; color: var(--learn-ink); background: var(--learn-bg); overflow: hidden; }
@@ -155,6 +156,6 @@
 .study-bot-avatar-render { width: 100%; height: 100%; }
 .study-bot-avatar > button { position: absolute; inset: 0; background: transparent; border: 0; border-radius: 50%; cursor: pointer; }
 .study-bot-fallback { position: absolute; inset: 0; display: grid; place-items: center; color: #9565dc; font-size: 30px; pointer-events: none; }
-.study-avatar-companion { max-width: 720px; margin: 0 auto; height: 64px; display: flex; align-items: center; pointer-events: none; }
+.study-avatar-companion { max-width: 880px; margin: 0 auto; height: 64px; display: flex; align-items: center; pointer-events: none; }
 .study-avatar-companion > div { pointer-events: auto; }
 @media(max-width:640px) { .study-avatar-companion { height: 48px; } .study-avatar-companion > div { width: 60px !important; height: 60px !important; } }

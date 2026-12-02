@@ -1,42 +1,68 @@
 #!/usr/bin/env bash
 #
-# Eureka.AI — Setup nginx reverse proxy + SSL (Let's Encrypt) di VPS
+# Eureka.AI — Setup HTTPS pada VPS IPv4 NAT Bersama (Ubuntu 24.04 · JKT-CYBER)
 #
-# Tujuan:
-#   https://api-eureka.web.id  →  127.0.0.1:3001  (backend Hono via pm2)
+# Karena server memakai IPv4 NAT Bersama (31.58.103.5:21172-21180 -> 10.20.12.10),
+# port 80 dan 443 TIDAK dialokasikan langsung ke VPS (sehingga Let's Encrypt HTTP-01
+# biasa tidak bisa dipakai langsung di port 80).
 #
-# Prasyarat:
-#   1. Domain api-eureka.web.id sudah punya A record → IP VPS kamu
-#      (di panel domain: A record, name "api-eureka" atau "@", value IP_VPS)
-#   2. Backend sudah jalan: curl http://localhost:3001/api/health OK
-#   3. Akses root & port 80/443 terbuka
+# Ada 2 cara resmi & aman untuk melayani HTTPS publik (mis. https://eureka-api.kapibara.ai.id)
+# ke backend Hono di 127.0.0.1:21172 / 10.20.12.10:21172:
 #
-# Cara pakai:
-#   ssh root@IP_VPS
-#   curl -sL https://raw.githubusercontent.com/riftyxso-afk/eureka-ai/master/scripts/setup-nginx-ssl.sh -o setup-nginx-ssl.sh
-#   bash setup-nginx-ssl.sh
+#   Mode A (Direkomendasikan — Cloudflare Tunnel / cloudflared):
+#     Zero inbound port perlu dibuka ke publik, SSL penuh otomatis, SSE streaming lancar.
+#     Jalankan: CF_TUNNEL_TOKEN="<token_dari_cloudflare_zero_trust>" bash scripts/setup-nginx-ssl.sh
+#
+#   Mode B (Nginx Reverse Proxy pada port NAT 21173 + Cloudflare Origin Rules):
+#     Nginx listen di 0.0.0.0:21173 -> upstream 127.0.0.1:21172.
+#     Di Cloudflare Dashboard:
+#       1. DNS A record `eureka-api` -> `31.58.103.5` (Proxied / Orange Cloud ON)
+#       2. Rules -> Origin Rules -> If Hostname equals `eureka-api.kapibara.ai.id` -> Rewrite Port to `21173`
+#     Jalankan: bash scripts/setup-nginx-ssl.sh
 #
 set -euo pipefail
 
-DOMAIN="${DOMAIN:-api-eureka.web.id}"
-UPSTREAM="${UPSTREAM:-127.0.0.1:3001}"
-CERT_EMAIL="${CERT_EMAIL:-admin@${DOMAIN}}"   # ganti dengan email asli kalau mau
+DOMAIN="${DOMAIN:-eureka-api.kapibara.ai.id}"
+UPSTREAM="${UPSTREAM:-127.0.0.1:21172}"
+NAT_PROXY_PORT="${NAT_PROXY_PORT:-21173}"
+CF_TUNNEL_TOKEN="${CF_TUNNEL_TOKEN:-}"
 
-echo "==> [1/5] Install nginx + certbot"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y nginx certbot python3-certbot-nginx
 
-echo "==> [2/5] Buat konfigurasi site untuk ${DOMAIN}"
+if [ -n "$CF_TUNNEL_TOKEN" ]; then
+  echo "==> [Mode A] Memasang Cloudflare Tunnel (cloudflared) untuk Ubuntu 24.04"
+  if ! command -v cloudflared >/dev/null 2>&1; then
+    mkdir -p --mode=0755 /usr/share/keyrings
+    curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+    echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" \
+      > /etc/apt/sources.list.d/cloudflared.list
+    apt-get update -y
+    apt-get install -y cloudflared
+  fi
+  cloudflared service uninstall >/dev/null 2>&1 || true
+  cloudflared service install "$CF_TUNNEL_TOKEN"
+  systemctl enable --now cloudflared
+  echo "✅ Cloudflare Tunnel aktif!"
+  echo "   Pastikan Public Hostname di Cloudflare Zero Trust mengarah:"
+  echo "   https://${DOMAIN} -> http://${UPSTREAM}"
+  exit 0
+fi
+
+echo "==> [Mode B] Memasang Nginx reverse proxy pada port NAT ${NAT_PROXY_PORT} -> http://${UPSTREAM}"
+apt-get install -y nginx
+
 cat > /etc/nginx/sites-available/eureka-api <<EOF
-# Eureka.AI backend — reverse proxy → http://${UPSTREAM}
+# Eureka.AI NAT Reverse Proxy (31.58.103.5:${NAT_PROXY_PORT} -> 10.20.12.10:${NAT_PROXY_PORT} -> ${UPSTREAM})
 server {
-    listen 80;
-    listen [::]:80;
-    server_name ${DOMAIN};
+    listen 0.0.0.0:${NAT_PROXY_PORT};
+    listen [::]:${NAT_PROXY_PORT};
+    server_name ${DOMAIN} _;
 
-    # Batas upload besar (unggah file catatan/video)
-    client_max_body_size 100m;
+    client_max_body_size 30m;
+
+    # Percayai IP asli dari Cloudflare bila lewat Cloudflare Proxy
+    real_ip_header CF-Connecting-IP;
 
     location / {
         proxy_pass http://${UPSTREAM};
@@ -44,50 +70,38 @@ server {
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Forwarded-Proto \$http_x_forwarded_proto;
+        proxy_set_header CF-Connecting-IP \$http_cf_connecting_ip;
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection "upgrade";
 
-        # PENTING untuk SSE (EventSource) — progress job tidak boleh di-buffer
+        # Wajib untuk SSE streaming chat & progress catatan
         proxy_buffering off;
         proxy_cache off;
-
-        # Job AI bisa lama — jangan putus koneksi
         proxy_read_timeout 3600s;
         proxy_send_timeout 3600s;
     }
 }
 EOF
 
-# Aktifkan site (hapus default kalau ada)
 ln -sf /etc/nginx/sites-available/eureka-api /etc/nginx/sites-enabled/eureka-api
 rm -f /etc/nginx/sites-enabled/default
 
-echo "==> [3/5] Test konfigurasi nginx"
 nginx -t
-systemctl reload nginx
 systemctl enable nginx
+systemctl reload nginx
 
-echo "==> [4/5] Terbitkan SSL via Let's Encrypt"
-certbot --nginx -d "${DOMAIN}" \
-  --non-interactive --agree-tos -m "${CERT_EMAIL}" \
-  --redirect
-
-echo "==> [5/5] Verifikasi"
-echo "    - Site: https://${DOMAIN}"
-echo "    - Health: https://${DOMAIN}/api/health"
-echo "    - Renewal otomatis: $(certbot renew --dry-run 2>&1 | grep -c 'no renewals\|not yet due\|success' || true)"
-
-# Firewall
 if command -v ufw >/dev/null 2>&1; then
-  ufw allow 'Nginx Full' >/dev/null 2>&1 || ufw allow 80,443/tcp >/dev/null 2>&1 || true
-  echo "    - Firewall: port 80/443 diizinkan"
+  ufw allow "${NAT_PROXY_PORT}/tcp" >/dev/null 2>&1 || true
 fi
 
 echo ""
-echo "✅ SELESAI!"
-echo "   Cek dari laptop: curl https://${DOMAIN}/api/health"
+echo "✅ Nginx NAT Proxy berjalan di port ${NAT_PROXY_PORT}!"
+echo "   Lokal   : curl http://127.0.0.1:${NAT_PROXY_PORT}/api/health"
+echo "   Private : curl http://10.20.12.10:${NAT_PROXY_PORT}/api/health"
+echo "   Publik  : curl http://31.58.103.5:${NAT_PROXY_PORT}/api/health"
 echo ""
-echo "📌 Setelah ini di Vercel (frontend):"
-echo "   NEXT_PUBLIC_API_URL=https://${DOMAIN}"
-echo "   CORS_ORIGIN di .env.local VPS = URL frontend Vercel kamu"
+echo "📌 Langkah akhir di Cloudflare untuk HTTPS penuh (${DOMAIN}):"
+echo "   1. DNS A record: ${DOMAIN} -> 31.58.103.5 (Proxied / Orange Cloud ON)"
+echo "   2. Rules -> Origin Rules -> Hostname equals ${DOMAIN} -> Destination Port: Rewrite to ${NAT_PROXY_PORT}"
+echo "   3. SSL/TLS mode: Flexible (atau Full jika memasang Cloudflare Origin Certificate di port ${NAT_PROXY_PORT})"

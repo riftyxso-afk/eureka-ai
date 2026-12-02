@@ -51,7 +51,7 @@ export const BackgroundJobPopup = () => {
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 24, scale: 0.95 }}
         transition={{ duration: 0.2 }}
-        className="fixed bottom-4 left-4 right-20 z-40 sm:bottom-6 sm:left-6 sm:right-auto"
+        className="fixed left-3 right-3 top-16 z-40 sm:bottom-6 sm:left-6 sm:right-auto sm:top-auto"
       >
         {expanded ? (
           <div className="w-full rounded-clay border-3 border-clay-borderLight bg-clay-cream shadow-xl sm:w-[320px]">

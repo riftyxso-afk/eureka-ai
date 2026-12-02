@@ -227,7 +227,7 @@ export default function AssistantHub({ standalone = false }: { standalone?: bool
 
         {/* Minimal Perplexity-style landing */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          <div className="momo-start-content mx-auto flex min-h-full w-full max-w-[720px] flex-col items-center justify-center px-4 py-10 sm:px-6 sm:py-12">
+          <div className="momo-start-content mx-auto flex min-h-full w-full max-w-[860px] flex-col items-center justify-center px-4 py-10 sm:px-6 sm:py-12">
             {/* Heading */}
             {standalone && !momoMoving && <div ref={heroAnchor} className="momo-chat-hero" aria-hidden="true" />}
             <div className="w-full text-center">

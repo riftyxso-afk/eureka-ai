@@ -1,41 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { requirePro } from "@/lib/assistant/auth";
-import { getNoteWithChunks, updateNote } from "@/lib/rag/store";
+import { requireAuth } from "@/lib/assistant/auth";
+import { updateNote } from "@/lib/rag/store";
 import {
   addVersion,
+  authorizeNoteAccess,
   getVersion,
   listVersions,
 } from "@/lib/collab";
 
 export const runtime = "nodejs";
 
-async function ensureNoteExists(noteId: string): Promise<boolean> {
-  const found = await getNoteWithChunks(noteId);
-  return found !== null;
-}
-
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requirePro(req.headers.get("authorization"));
+    const auth = await requireAuth(req.headers.get("authorization"));
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
     const { id } = await params;
-    if (!(await ensureNoteExists(id))) {
-      return NextResponse.json(
-        { error: "Catatan tidak ditemukan." },
-        { status: 404 }
-      );
+    const access = await authorizeNoteAccess(id, auth.userId, "viewer");
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
     }
     return NextResponse.json({ versions: await listVersions(id) });
   } catch (e) {
-    const msg = "Gagal memuat riwayat versi.";
     console.error("[api/notes/[id]/versions] GET", e);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: "Gagal memuat riwayat versi." }, { status: 500 });
   }
 }
 
@@ -44,7 +37,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requirePro(req.headers.get("authorization"));
+    const auth = await requireAuth(req.headers.get("authorization"));
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
@@ -57,11 +50,10 @@ export async function POST(
       version?: number;
     } | null;
 
-    if (!(await ensureNoteExists(id))) {
-      return NextResponse.json(
-        { error: "Catatan tidak ditemukan." },
-        { status: 404 }
-      );
+    const requiredRole = body?.action === "restore" ? "owner" : "editor";
+    const access = await authorizeNoteAccess(id, auth.userId, requiredRole);
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
     }
 
     if (body?.action === "restore") {
@@ -79,8 +71,7 @@ export async function POST(
       return NextResponse.json({ ok: true, restored: version });
     }
 
-    // Simpan versi baru (dari edit judul/ringkasan)
-    const title = String(body?.title ?? "").trim();
+    const title = String(body?.title ?? "").trim().slice(0, 200);
     if (!title) {
       return NextResponse.json(
         { error: "Judul tidak boleh kosong." },
@@ -95,8 +86,7 @@ export async function POST(
     });
     return NextResponse.json({ version });
   } catch (e) {
-    const msg = "Gagal memproses versi.";
     console.error("[api/notes/[id]/versions] POST", e);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: "Gagal memproses versi." }, { status: 500 });
   }
 }

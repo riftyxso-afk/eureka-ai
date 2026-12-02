@@ -29,5 +29,6 @@
 .dark .eureka-tour-actions{border-color:#3a4052}.dark .eureka-tour-actions .eureka-tour-next{background:#35405e}
 @keyframes guide-ink-draw{from{stroke-dashoffset:700}to{stroke-dashoffset:0}}
 @keyframes guide-copy-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
-@media(max-width:600px){.eureka-tour-card{padding:16px 17px 11px}.eureka-tour-copy h2{font-size:18px}.eureka-tour-actions button{min-height:44px}.eureka-tour-close{width:40px;height:40px}}
+@media(max-width:640px){.page-guide-launcher{width:40px;min-width:40px;min-height:40px;padding:0;gap:0}.page-guide-launcher>span{display:none}}
+@media(max-width:600px){.eureka-tour-card{padding:16px 17px 11px}.eureka-tour-copy h2{font-size:18px}.eureka-tour-actions button{min-height:44px}.eureka-tour-close{width:44px;height:44px}}
 @media(prefers-reduced-motion:reduce){.eureka-tour-target,.eureka-tour-card{transition:none}.eureka-tour-copy,.eureka-tour-arrow>path{animation:none}}

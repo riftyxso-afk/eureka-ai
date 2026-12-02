@@ -13,7 +13,14 @@ function reply(body: object, status = 200) {
 }
 
 function sameOrigin(req: NextRequest) {
-  return req.headers.get("origin") === req.nextUrl.origin;
+  const origin = req.headers.get("origin")?.trim().replace(/\/+$/, "");
+  if (!origin) return false;
+  if (origin === req.nextUrl.origin) return true;
+  const proto = (req.headers.get("x-forwarded-proto") || req.nextUrl.protocol.replace(":", "") || "https").split(",")[0].trim();
+  const host = (req.headers.get("x-forwarded-host") || req.headers.get("host") || "").split(",")[0].trim();
+  if (host && origin === `${proto}://${host}`) return true;
+  const appOrigin = (process.env.EUREKA_APP_URL ?? "").trim().replace(/\/+$/, "");
+  return Boolean(appOrigin && origin === appOrigin);
 }
 
 export async function POST(req: NextRequest) {

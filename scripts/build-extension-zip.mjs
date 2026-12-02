@@ -9,7 +9,7 @@
  *
  * Env yang dibutuhkan:
  *   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY,
- *   EXTENSION_API_BASE (opsional, default https://eureka-ai.web.id)
+ *   EXTENSION_API_BASE (opsional, default https://eureka-api.kapibara.ai.id)
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -20,7 +20,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const extDir = join(root, "extension");
 const outPath = join(root, "public", "eureka-extension.zip");
 
-const API_BASE = (process.env.EXTENSION_API_BASE || "https://api-eureka.web.id").replace(/\/+$/, "");
+const API_BASE = (process.env.EXTENSION_API_BASE || "https://eureka-api.kapibara.ai.id").replace(/\/+$/, "");
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 

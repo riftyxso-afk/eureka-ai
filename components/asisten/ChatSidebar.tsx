@@ -271,7 +271,7 @@ export function MobileSessionButton({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ duration: 0.15 }}
               onClick={(e) => e.stopPropagation()}
-              className="fixed z-50 w-64 max-w-[calc(100vw-1.5rem)] max-h-[50vh] overflow-y-auto overscroll-contain rounded-clay-md border-2 border-clay-borderLight bg-clay-cream p-2 shadow-clay-lg"
+              className="fixed z-50 w-64 max-w-[calc(100vw-1.5rem)] max-h-[50dvh] overflow-y-auto overscroll-contain rounded-clay-md border-2 border-clay-borderLight bg-clay-cream p-2 shadow-clay-lg"
               style={
                 pos ? { left: pos.left, top: pos.top } : { left: 12, top: 64 }
               }

@@ -62,7 +62,7 @@ export async function GET(req: NextRequest) {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="invoice-${orderId}.pdf"`,
+        "Content-Disposition": `attachment; filename="invoice-${orderId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "order"}.pdf"`,
         "Cache-Control": "no-store",
       },
     });

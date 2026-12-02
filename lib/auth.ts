@@ -90,13 +90,39 @@ export function isLoggedIn(): boolean {
  * path lokal, cegah open redirect). Dipakai halaman kampanye seperti
  * /launch dan /join agar user kembali otomatis setelah masuk.
  */
+export function sanitizeRelativePath(raw: string | null | undefined, fallback = ""): string {
+  const value = String(raw ?? "").trim();
+  if (!value || /[\\\u0000-\u001f\u007f]/.test(value)) return fallback;
+  if (!value.startsWith("/") || value.startsWith("//") || value.includes(":")) return fallback;
+  try {
+    const parsed = new URL(value, "https://eureka.internal");
+    if (parsed.origin !== "https://eureka.internal" || !parsed.pathname.startsWith("/") || parsed.pathname.startsWith("//")) {
+      return fallback;
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return fallback;
+  }
+}
+
+const KNOWN_AUTH_ERRORS = new Set([
+  "Login Google dibatalkan atau gagal. Silakan coba lagi.",
+  "Supabase belum dikonfigurasi untuk login Google.",
+  "Sesi login Google berakhir atau tidak ditemukan. Silakan coba lagi.",
+  "Gagal memproses login Google. Silakan coba lagi.",
+]);
+
+export function sanitizeAuthQueryError(raw: string | null | undefined): string {
+  const value = String(raw ?? "").trim();
+  if (!value) return "";
+  if (KNOWN_AUTH_ERRORS.has(value)) return value;
+  return "Autentikasi dibatalkan atau gagal. Silakan coba lagi.";
+}
+
 export function getSafeNext(defaultPath = "/dashboard-v2"): string {
   if (typeof window === "undefined") return defaultPath;
   const next = new URLSearchParams(window.location.search).get("next") ?? "";
-  if (next.startsWith("/") && !next.startsWith("//") && !next.includes(":")) {
-    return next;
-  }
-  return defaultPath;
+  return sanitizeRelativePath(next, defaultPath);
 }
 
 export function getSession(): AuthSession | null {
@@ -418,14 +444,7 @@ export async function signInWithGoogle(ref?: string, next?: string): Promise<voi
     );
   }
   const cleanRef = String(ref ?? "").trim().slice(0, 32);
-  const cleanNext = String(next ?? "").trim();
-  // Hanya path lokal yang aman dibawa pulang lewat callback.
-  const safeNext =
-    cleanNext.startsWith("/") &&
-    !cleanNext.startsWith("//") &&
-    !cleanNext.includes(":")
-      ? cleanNext
-      : "";
+  const safeNext = sanitizeRelativePath(String(next ?? "").trim(), "");
   const qs = [
     cleanRef ? `ref=${encodeURIComponent(cleanRef)}` : "",
     safeNext ? `next=${encodeURIComponent(safeNext)}` : "",

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, CreditCard, History, Loader2, Monitor, Plug, Printer, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, CreditCard, History, Loader2, Monitor, PhoneCall, Plug, Printer, Sparkles } from "lucide-react";
 import { toast } from "@/lib/toast";
 import SlideToConfirm from "@/components/ui/SlideToConfirm";
 import { TIER_PRICES } from "@/lib/paymentPricing";
@@ -44,14 +44,17 @@ export default function PricingContent({ v2 = false }: { v2?: boolean }) {
   const pricingPath = v2 ? "/dashboard-v2/pricing" : "/pricing";
   const en = locale === "en";
   const features = [
-    { icon: Sparkles, title: en ? "Advanced AI models" : "Model AI canggih", detail: en ? "Choose flagship models for complex questions, with vision for images and documents." : "Pilih model flagship untuk soal rumit, dengan vision untuk gambar dan dokumen." },
-    { icon: Monitor, title: "Computer Use", detail: en ? "Watch Momo work in a live browser and retrieve results. Available on accounts with a browser workspace." : "Lihat Momo bekerja di browser secara live dan ambil hasilnya. Tersedia untuk akun dengan ruang browser." },
-    { icon: BookOpen, title: en ? "Interactive Study mode" : "Mode Belajar interaktif", detail: en ? "Learn with AI courses, notes, concept maps and practice questions right in chat." : "Belajar lewat kursus AI, catatan, peta konsep, dan latihan soal langsung di chat." },
-    { icon: Plug, title: en ? "App connectors" : "Konektor aplikasi", detail: en ? "Work with Canva, Google Drive, and Notion from your conversations." : "Pakai Canva, Google Drive, dan Notion langsung dari percakapanmu." },
+    { icon: Sparkles, title: en ? "Flagship AI & Multi-Agent" : "Model AI Flagship & Multi-Agent", detail: en ? "Use flagship models (Gemini 4 Argon, GPT-6 Astra/Luna) with 100 credits, plus multi-agent Solve-then-Guide." : "Gunakan model flagship (Gemini 4 Argon, GPT-6 Astra/Luna) dengan 100 kredit serta loop Multi-Agent." },
+    { icon: Monitor, title: en ? "Study Research & Computer Use" : "Mode Belajar Riset & Computer Use", detail: en ? "Multi-source web/paper/video research, automatic PDF & Word study documents, and Momo's live cloud browser." : "Riset multi-sumber otomatis (web, paper, video), dokumen PDF & Word siap unduh, serta browser live Momo." },
+    { icon: PhoneCall, title: en ? "Momo & Lala Voice/Video Calls" : "Panggilan Suara & Video Momo/Lala", detail: en ? "Speak naturally with Momo or share your camera and screen live with Lala while studying." : "Ngobrol suara langsung dengan Momo atau bagikan kamera & layar secara real-time bersama Lala." },
+    { icon: Plug, title: en ? "17 App Connectors & Personal Courses" : "17 Konektor Aplikasi & Kursus Personal", detail: en ? "Connect Canva, Google Drive/Docs, Notion, GitHub, and generate custom AI courses, podcasts & illustrations." : "Hubungkan Canva, Google Drive/Docs, Notion, GitHub, serta buat kursus AI personal, podcast, dan gambar AI." },
   ];
   const benefits = en
-    ? ["AI chat and web search", "Flagship model credits", "Quizzes and flashcards", "AI notes, PDF and DOCX", "Voice and video tutoring", "Group study rooms"]
-    : ["Chat AI dan pencarian web", "Kredit model flagship", "Kuis dan flashcard", "Catatan AI, PDF, dan DOCX", "Tutor suara dan video", "Ruang belajar bersama"];
+    ? ["Unlimited daily AI chat & monthly notes", "100 Flagship model credits", "Momo voice & Lala video tutoring", "Study Research, PDF/DOCX & live browser", "Canva, Google & Notion connectors", "Personal AI courses, Podcast & Library"]
+    : ["Chat & catatan AI tanpa batas kuota", "100 kredit model AI Flagship", "Telepon suara Momo & video Lala", "Mode Belajar riset, PDF/DOCX & browser", "17 konektor Canva, Google & Notion", "Kursus personal, Podcast & Perpustakaan"];
+  const freeBenefits = en
+    ? ["Tanya Momo AI chat (up to 25 messages/day)", "Generate up to 5 AI notes/month + editor & mindmap", "Quizzes, flashcards & comprehension practice", "All curated courses & lesson progress", "Study schedule, tasks, exams & missions", "Friend sharing, note collaboration & Meet rooms"]
+    : ["Chat Tanya Momo (hingga 25 pesan/hari)", "Buat 5 catatan AI/bulan + editor & mindmap", "Kuis, kartu hafalan & uji pemahaman", "Seluruh katalog kursus kurasi", "Jadwal belajar, tugas, ujian & misi", "Kolaborasi catatan, papan tulis & ruang teman"];
   const router = useRouter();
   const { isPremium, tier, premiumUntil, freeAccessUntil, welcomeTrialUntil, loading, refresh } = usePremium();
   const [signedIn, setSignedIn] = useState(false);
@@ -377,7 +380,7 @@ export default function PricingContent({ v2 = false }: { v2?: boolean }) {
         <header className="pro-story">
           <p className="pro-eyebrow">Eureka Pro</p>
           <h1 id="pro-title">{en ? "Take your learning further." : "Belajar lebih jauh dengan Eureka Pro."}</h1>
-          <p>{en ? "New accounts get 28 days of Pro automatically, with no payment details required." : "Akun baru otomatis mendapatkan 28 hari akses Pro, tanpa perlu memasukkan data pembayaran."}</p>
+          <p>{en ? "Core daily study tools are free forever. Upgrade to Eureka Pro for unlimited quotas, Flagship AI, voice/video tutoring, and power tools — new accounts get 28 days of Pro automatically." : "Fitur belajar harian gratis selamanya. Tingkatkan ke Eureka Pro untuk kuota tanpa batas, AI Flagship, panggilan suara/video, dan fitur lanjutan — akun baru otomatis dapat 28 hari akses Pro."}</p>
         </header>
         <section className="pro-offer" aria-labelledby="pro-title">
           <ul className="pro-features" aria-label={en ? "Featured tools" : "Fitur unggulan"}>
@@ -432,12 +435,27 @@ export default function PricingContent({ v2 = false }: { v2?: boolean }) {
             </>}
             </>}
             <div className="pro-included">
-              <h3>{en ? "Included with Pro" : "Termasuk dalam Pro"}</h3>
+              <h3>{en ? "Everything unlocked in Pro" : "Semua kelebihan Eureka Pro"}</h3>
               <ul className="pro-benefits">
                 {benefits.map(benefit => <li key={benefit}><Check size={16} aria-hidden="true" />{benefit}</li>)}
               </ul>
             </div>
           </section>
+        </section>
+        <section className="pro-free-tier" aria-labelledby="pro-free-title">
+          <div className="pro-free-head">
+            <div>
+              <span className="pro-eyebrow">{en ? "Free Plan · Rp 0" : "Paket Gratis · Rp 0"}</span>
+              <h2 id="pro-free-title">{en ? "Core learning stays free for every student" : "Fitur inti belajar tetap gratis untuk semua pelajar"}</h2>
+            </div>
+            <Link className="pro-free-link" href="/dashboard-v2">
+              <BookOpen size={16} aria-hidden="true" />
+              {en ? "Open workspace" : "Buka ruang belajar"}
+            </Link>
+          </div>
+          <ul className="pro-benefits">
+            {freeBenefits.map(item => <li key={item}><Check size={16} aria-hidden="true" />{item}</li>)}
+          </ul>
         </section>
         {/* ── Riwayat Pembelian (semua status: premium & non-premium) ── */}
         {signedIn && (

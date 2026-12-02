@@ -10,8 +10,10 @@ import { mountNextRoutes } from "./utils/honoAdapter";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyModule = Record<string, any>;
+let mountedRoutesTotal = 0;
 
 function mount(app: Hono, path: string, mod: AnyModule | Promise<AnyModule>) {
+  mountedRoutesTotal += 1;
   if (mod instanceof Promise) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     mod.then((m) => mountNextRoutes(app as any, path, m));
@@ -26,7 +28,9 @@ function mount(app: Hono, path: string, mod: AnyModule | Promise<AnyModule>) {
  * Routes are organized by feature domain.
  */
 export async function mountAllRoutes(app: Hono): Promise<number> {
+  mountedRoutesTotal = 0;
   let count = 0;
+  mount(app, "/api/institutions", await import("@/app/api/institutions/route"));
   mount(app, "/api/connectors", await import("@/app/api/connectors/route"));
   mount(app, "/api/connectors/authorize", await import("@/app/api/connectors/authorize/route"));
   mount(app, "/api/connectors/callback", await import("@/app/api/connectors/callback/route"));
@@ -389,5 +393,6 @@ export async function mountAllRoutes(app: Hono): Promise<number> {
   mount(app, "/api/notes/:id/bab/:chapterId/regenerate", notesBabRegenerate);
   count += 3;
 
-  return count;
+  void count;
+  return mountedRoutesTotal;
 }

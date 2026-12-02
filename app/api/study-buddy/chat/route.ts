@@ -12,7 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { BuddyCharacter, ChatMessage } from '@/lib/study-buddy/buddyTypes';
 import { BUDDY_TEMPLATES } from '@/lib/study-buddy/buddyTemplates';
-import { requirePro } from '@/lib/assistant/auth';
+import { requireAuth } from '@/lib/assistant/auth';
 import { languageFromRequest } from '@/lib/locale';
 import { AI_SAFETY_GUARDRAIL } from '@/lib/prompts/safety';
 import { aiChatJson, extractJsonObject, hasAiKey } from '@/lib/ai';
@@ -187,7 +187,7 @@ function answerQuiz(
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await requirePro(req.headers.get("authorization"));
+    const auth = await requireAuth(req.headers.get("authorization"));
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
@@ -230,11 +230,12 @@ export async function POST(req: NextRequest) {
     if (intent === 'ask_context') {
       if (action === 'answer' && questionId && answer) {
         // Simpan jawaban konteks (per karakter).
-        const ctx = BUDDY_CONTEXT.get(character) ?? {};
+        const buddyKey = `${auth.userId}:${character}`;
+        const ctx = BUDDY_CONTEXT.get(buddyKey) ?? {};
         if (questionId === 'ctx1') ctx.target = answer;
         if (questionId === 'ctx2') ctx.subject = answer;
         if (questionId === 'ctx3') ctx.difficulty = answer;
-        BUDDY_CONTEXT.set(character, ctx);
+        BUDDY_CONTEXT.set(buddyKey, ctx);
         const answered = Object.keys(ctx).length;
         return NextResponse.json({
           reply:
@@ -252,7 +253,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Pesan kosong' }, { status: 400 });
     }
     const template = BUDDY_TEMPLATES[character];
-    const savedCtx = BUDDY_CONTEXT.get(character);
+    const savedCtx = BUDDY_CONTEXT.get(`${auth.userId}:${character}`);
     const contextHint = savedCtx
       ? `\n\nKonteks belajar pengguna (dari jawaban sebelumnya): target="${savedCtx.target ?? '-'}", mapel="${savedCtx.subject ?? '-'}", kesulitan="${savedCtx.difficulty ?? '-'}". Sesuaikan bantuan dengan konteks ini.`
       : '';

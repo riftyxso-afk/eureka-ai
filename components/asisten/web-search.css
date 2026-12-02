@@ -1,4 +1,4 @@
-.web-search-live { width: min(100%, 580px); padding: 16px 18px; border: 1px solid rgb(var(--clay-border-light) / .45); border-radius: 16px; background: rgb(var(--clay-cream)); color: rgb(var(--clay-dark)); }
+.web-search-live { width: min(100%, 760px); padding: 16px 18px; border: 1px solid rgb(var(--clay-border-light) / .45); border-radius: 16px; background: rgb(var(--clay-cream)); color: rgb(var(--clay-dark)); }
 .web-search-live > header { display: flex; align-items: center; gap: 12px; }
 .web-search-live header > div { min-width: 0; }
 .web-search-title { font-size: 13px; font-weight: 800; }

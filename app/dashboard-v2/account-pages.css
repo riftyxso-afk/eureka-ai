@@ -1,9 +1,9 @@
 .v2-feature-content:has(> :is(.streak-page, .account-profile, .pro-page-v2)) {
-  width: min(100%, 1156px);
+  width: min(100%, 1280px);
 }
 
 .v2-feature-content > :is(.streak-page, .account-profile, .pro-page-v2) {
-  width: min(100%, 1080px);
+  width: min(100%, 1200px);
   margin-inline: auto;
 }
 

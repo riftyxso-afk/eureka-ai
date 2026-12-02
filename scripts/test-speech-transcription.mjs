@@ -85,7 +85,7 @@ function route({ auth = { userId: "ordinary-user" }, limited = false } = {}) {
   let language;
   const provider = load("lib/audio/transcribe.ts", {});
   const { POST } = load("app/api/audio/transcribe/route.ts", {
-    "@/lib/assistant/auth": { requirePro: async () => auth },
+    "@/lib/assistant/auth": { requireAuth: async () => auth },
     "@/lib/audio/transcribe": { ...provider, transcribeRecording: async (_audio, _filename, selectedLanguage) => {
       calls++;
       language = selectedLanguage;

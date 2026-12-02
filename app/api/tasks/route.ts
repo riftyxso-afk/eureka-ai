@@ -8,7 +8,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 
-import { requirePro } from "@/lib/assistant/auth";
+import { requireAuth } from "@/lib/assistant/auth";
 import {
   addTask,
   deleteTask,
@@ -29,7 +29,7 @@ const VALID_PRIORITY: TaskPriority[] = ["rendah", "sedang", "tinggi"];
 
 export async function GET(req: NextRequest) {
   try {
-    const auth = await requirePro(req.headers.get("authorization"));
+    const auth = await requireAuth(req.headers.get("authorization"));
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await requirePro(req.headers.get("authorization"));
+    const auth = await requireAuth(req.headers.get("authorization"));
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
@@ -133,8 +133,12 @@ export async function POST(req: NextRequest) {
         const dueDate = String(body?.dueDate ?? "").trim();
         if (/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) updates.due_date = dueDate;
         if (body?.dueHour !== undefined) {
-          const h = Number(body.dueHour);
-          updates.due_hour = Number.isFinite(h) ? Math.min(23, Math.max(0, h)) : null;
+          if (body.dueHour === null || body.dueHour === "") {
+            updates.due_hour = null;
+          } else {
+            const h = Number(body.dueHour);
+            updates.due_hour = Number.isFinite(h) ? Math.min(23, Math.max(0, h)) : null;
+          }
         }
         const remind = Number(body?.remindHoursBefore ?? NaN);
         if ((REMIND_CHOICES as readonly number[]).includes(remind)) {

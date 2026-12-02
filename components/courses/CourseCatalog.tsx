@@ -3,11 +3,13 @@
 import { CourseLoading } from "./CourseLoading";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   BookOpenCheck,
   BookOpen,
   Clock,
+  Crown,
   Info,
   Library,
   ListOrdered,
@@ -18,6 +20,7 @@ import {
 } from "lucide-react";
 import PersonalCourseDialog from "@/components/courses/PersonalCourseDialog";
 import { apiFetch } from "@/lib/apiClient";
+import { usePremium } from "@/lib/usePremium";
 import type { CourseProgress, CourseSummary } from "@/lib/courses/types";
 
 
@@ -119,6 +122,8 @@ function matchesView(course: CourseSummary, view: CourseView): boolean {
 }
 
 export default function CourseCatalogPage() {
+  const router = useRouter();
+  const { isPremium, loading: planLoading } = usePremium();
   const [courses, setCourses] = useState<CourseSummary[]>([]);
   const [storage, setStorage] = useState<"supabase" | "local" | null>(null);
   const [loading, setLoading] = useState(true);
@@ -209,9 +214,13 @@ export default function CourseCatalogPage() {
           <h1>Kursus</h1>
           <p>Pilih topik baru atau lanjutkan pelajaran dari progres terakhirmu.</p>
         </div>
-        <button type="button" className="course-button course-button-primary" onClick={() => setDialogOpen(true)}>
-          <Plus size={19} aria-hidden="true" />
-          Buat kursus personal
+        <button
+          type="button"
+          className="course-button course-button-primary"
+          onClick={() => (isPremium ? setDialogOpen(true) : router.push("/dashboard-v2/pricing"))}
+        >
+          {!planLoading && !isPremium ? <Crown size={17} aria-hidden="true" /> : <Plus size={19} aria-hidden="true" />}
+          Buat kursus personal{!planLoading && !isPremium ? " · Pro" : ""}
         </button>
       </header>
 

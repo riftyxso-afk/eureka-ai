@@ -3,6 +3,31 @@ import campusDirectory from "@/lib/institutions/indonesian-campuses-2025.json";
 const DIRECTORY = "https://referensi.data.kemendikdasmen.go.id/satpen/cari";
 const normalize = (value: string) => value.toLocaleLowerCase("id").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
+const IP_BUCKETS = new Map<string, { count: number; resetAt: number }>();
+const MAX_IP_BUCKETS = 10_000;
+
+function checkInstitutionsRateLimit(req: Request): { ok: boolean; retryAfterSec: number } {
+  const realIp = req.headers.get("x-eureka-real-ip")?.trim();
+  const xff = req.headers.get("x-forwarded-for");
+  const fallbackIp = xff ? xff.split(",").map(s => s.trim()).filter(Boolean).at(-1) : null;
+  const ip = (realIp || req.headers.get("x-real-ip")?.trim() || fallbackIp || "local").slice(0, 64);
+  const now = Date.now();
+  const cur = IP_BUCKETS.get(ip);
+  if (!cur || cur.resetAt <= now) {
+    if (!cur && IP_BUCKETS.size >= MAX_IP_BUCKETS) {
+      const oldest = IP_BUCKETS.keys().next().value;
+      if (oldest !== undefined) IP_BUCKETS.delete(oldest);
+    }
+    IP_BUCKETS.set(ip, { count: 1, resetAt: now + 60_000 });
+    return { ok: true, retryAfterSec: 0 };
+  }
+  if (cur.count >= 30) {
+    return { ok: false, retryAfterSec: Math.max(1, Math.ceil((cur.resetAt - now) / 1000)) };
+  }
+  cur.count += 1;
+  return { ok: true, retryAfterSec: 0 };
+}
+
 const levelTypes: Record<string, RegExp> = {
   sd: /^(?:SD|MI|SDTK|SPK SD)\b/i,
   smp: /^(?:SMP|MTs|SMPTK|SPK SMP)\b/i,
@@ -46,6 +71,13 @@ async function fetchDirectory(url: URL) {
 }
 
 export async function GET(request: Request) {
+  const limit = checkInstitutionsRateLimit(request);
+  if (!limit.ok) {
+    return Response.json(
+      { error: "Terlalu banyak pencarian institusi. Tunggu sebentar." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
+    );
+  }
   const params = new URL(request.url).searchParams;
   const query = params.get("q")?.trim().replace(/\s+/g, " ") ?? "";
   if (query.length < 5 || query.length > 100 || !/^[\p{L}\p{N} .,'’&()/-]+$/u.test(query)) {

@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { requireAuth } from "@/lib/assistant/auth";
 import { TIER_PRICES } from "@/lib/paymentPricing";
 import { applyDiscount, normalizeCode } from "@/lib/discount";
+import { checkRateLimit, ensureRateLimitPrune } from "@/lib/rateLimit";
 import { db } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -9,13 +11,26 @@ export const dynamic = "force-dynamic";
 
 /**
  * POST /api/payments/validate-code
- * Body: { code: string, tier: "promo" | "normal" }
- * Validasi kode diskon TANPA mengonsumsi — dipakai UI pricing saat user
- * menekan Enter: menampilkan harga final (mis. Rp 500 untuk kode free 100%)
- * sebelum checkout. Mengembalikan sisa kuota bila kode punya max_uses.
+ * Wajib login + rate limit (mencegah enumerasi kode diskon massal).
  */
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth(req.headers.get("authorization"));
+    if (!auth.userId) {
+      return NextResponse.json(
+        { ok: false, error: auth.error ?? "Silakan masuk terlebih dahulu." },
+        { status: auth.status ?? 401 }
+      );
+    }
+    ensureRateLimitPrune();
+    const limit = checkRateLimit(`validate-code:${auth.userId}`, 10, 60_000);
+    if (!limit.ok) {
+      return NextResponse.json(
+        { ok: false, error: "Terlalu banyak percobaan kode. Tunggu sebentar." },
+        { status: 429 }
+      );
+    }
+
     const body = (await req.json().catch(() => null)) as {
       code?: unknown;
       tier?: unknown;
@@ -38,7 +53,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: disc.error }, { status: 200 });
     }
 
-    // Info kuota (sisa pemakaian) untuk kode "10 orang tercepat".
     let remainingUses: number | null = null;
     try {
       const { data } = await db()
@@ -50,7 +64,7 @@ export async function POST(req: NextRequest) {
         remainingUses = Math.max(0, data.max_uses - (data.used_count ?? 0));
       }
     } catch {
-      // Info kuota opsional — gagal bukan masalah.
+      // opsional
     }
 
     return NextResponse.json({
@@ -62,8 +76,7 @@ export async function POST(req: NextRequest) {
       remainingUses,
     });
   } catch (e) {
-    const msg = "Gagal memvalidasi kode.";
     console.error("[api/payments/validate-code] POST", e);
-    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+    return NextResponse.json({ ok: false, error: "Gagal memvalidasi kode." }, { status: 500 });
   }
 }

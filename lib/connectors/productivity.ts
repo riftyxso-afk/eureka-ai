@@ -7,8 +7,9 @@ export async function productivityTool(userId: string, input: Input) {
   const write = input.action === "create";
   const token = await accessToken(userId, input.provider, write);
   const request = async (url: string, body?: unknown, headers: Record<string,string> = {}, method?: "PUT") => {
+    const defaultAuth: Record<string, string> = ["trello", "zotero"].includes(input.provider) ? {} : { Authorization: "Bearer " + token };
     const response = await fetch(url, { method: method ?? (body === undefined ? "GET" : "POST"),
-      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...headers },
+      headers: { ...defaultAuth, "Content-Type": "application/json", ...headers },
       ...(body === undefined ? {} : { body: method === "PUT" ? String(body) : JSON.stringify(body) }), signal: AbortSignal.timeout(20000) });
     if (!response.ok) throw new Error("Aplikasi menolak permintaan (" + response.status + "). Periksa izin koneksi.");
     const result = await response.json();

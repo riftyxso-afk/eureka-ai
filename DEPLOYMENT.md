@@ -1,134 +1,102 @@
-# Deployment Produksi — Eureka.AI
+# Deployment Produksi — Eureka.AI (JKT-CYBER · Ubuntu 24.04 NAT)
 
-Panduan go-live Eureka.AI:
+Panduan go-live & migrasi backend Eureka.AI:
 
-- **Frontend**: Next.js di **Vercel** (sudah terhubung ke repo).
-- **Backend**: server Node (Express/Hono) di **VPS milikmu** (port 3001) — frontend memanggil backend via `NEXT_PUBLIC_API_URL`.
-
----
-
-## 1. Variabel Lingkungan
-
-### 1.1 Frontend (Vercel → Settings → Environment Variables)
-
-| Variabel | Wajib | Sumber |
-|---|---|---|
-| `NEXT_PUBLIC_API_URL` | **YES** | URL backend produksi, mis. `https://api.eureka-ai.web.id` (tanpa `/` di akhir) |
-| `NEXT_PUBLIC_SUPABASE_URL` | **YES** | Supabase Dashboard → Project Settings → API |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | **YES** | Supabase Dashboard → API (anon public key) |
-| `JUANROUTER_API_KEY` | Utama | Provider utama generate teks. Isi minimal satu key gateway teks. |
-| `OPENROUTER_API_KEY` | No | Fallback 1 teks bila kredit/upstream JuanRouter gagal atau habis — openrouter.ai/keys |
-| `NUSAROUTER_API_KEY` | No | Fallback 2 teks bila JuanRouter & OpenRouter habis atau gagal — nusarouter.com (`https://api.nusarouter.com/v1`) |
-| `OPENAGENTIC_API_KEY` | No | KHUSUS text-to-image (Eureka Draw & ilustrasi); tanpa ini hanya fitur gambar nonaktif |
-| `OPENAGENTIC_IMAGE_MODEL` | No | Model gambar OpenAgentic (default `ali-qwen-image-2.0-pro`) |
-| `AI_PROVIDER` / `AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL` | No | Provider embedding/transkripsi (belum tersedia di Juan Router; default openagentic) |
-| `OPENAI_API_KEY` | No | Bila memakai provider OpenAI |
-| `FIRECRAWL_API_KEY` | No | Web search (fitur Pro) |
-| `RESEND_API_KEY` | **YES** | Resend (email OTP/welcome/premium) — awalan `re_` |
-| `RESEND_FROM_EMAIL` | No | Pengirim email, mis. `Eureka.AI <noreply@domainmu.com>` |
-| `PAKASIR_PROJECT` | **YES** | Slug proyek Pakasir (dari app.pakasir.com → detail proyek) |
-| `PAKASIR_API_KEY` | **YES** | API key Pakasir |
-| `PAKASIR_REDIRECT_URL` | **YES** | `https://www.eureka-ai.web.id/dashboard?upgrade=done` |
-| `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` | No | Gambar AI PDF (opsional) |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | No | CAPTCHA Cloudflare Turnstile (bila dipakai) |
-
-> Redeploy setelah mengubah env. Jangan pernah menaruh rahasia di repo — `.env.example` hanya placeholder.
-
-### 1.2 Backend (VPS)
-
-Buat file `/var/www/eureka-backend/.env` (salin dari `backend/.env.example`):
-
-| Variabel | Wajib | Sumber |
-|---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | **YES** | Supabase Project Settings → API |
-| `SUPABASE_SERVICE_ROLE_KEY` | **YES** | Supabase → service_role key (RAHASIA — jangan bocor ke frontend) |
-| `JUANROUTER_API_KEY` | Utama | Provider utama generate teks. Isi minimal satu key gateway teks. |
-| `OPENROUTER_API_KEY` | No | Fallback 1 teks bila kredit/upstream JuanRouter habis/gagal |
-| `NUSAROUTER_API_KEY` | No | Fallback 2 teks bila JuanRouter & OpenRouter habis/gagal — nusarouter.com |
-| `OPENAGENTIC_API_KEY` | No | KHUSUS text-to-image (tanpa ini hanya fitur gambar nonaktif) |
-| `OPENAGENTIC_IMAGE_MODEL` | No | Model gambar OpenAgentic (default `ali-qwen-image-2.0-pro`) |
-| `AI_PROVIDER` / `AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL` | No | Provider embedding/transkripsi (default openagentic) |
-| `FIRECRAWL_API_KEY` | No | Web search |
-| `SUMOPOD_API_KEY` | No | Ekstraksi audio/video (opsional) |
-| `RESEND_API_KEY` | **YES** | Resend — awalan `re_` |
-| `RESEND_FROM_EMAIL` | No | Pengirim email |
-| `CORS_ORIGIN` | **YES** | Origin FRONTEND yang diizinkan memanggil API (BUKAN domain backend), mis. `https://www.eureka-ai.web.id` (pisahkan koma bila banyak). Setiap origin harus lengkap dengan `https://`. Bila kosong atau `*` di produksi, backend menolak SEMUA permintaan lintas-origin (fail-closed) |
-| `PORT` | No | Default `3001` |
-| `PAKASIR_PROJECT` | **YES** | Slug proyek Pakasir |
-| `PAKASIR_API_KEY` | **YES** | API key Pakasir |
-| `PAKASIR_REDIRECT_URL` | **YES** | Redirect produksi |
+- **Frontend**: Next.js di **Vercel** (`https://www.eureka-ai.web.id`).
+- **Backend API**: Hono (`backend/src/server.ts`) di **Ubuntu 24.04 LTS · JKT-CYBER (Jakarta Cyber)** dengan jaringan **IPv4 NAT Bersama**.
 
 ---
 
-## 2. Setup Backend di VPS
+## 1. Spesifikasi Server Backend Baru (NAT VPS)
 
-```bash
-# 1) Pastikan Node 20+
-node -v
-
-# 2) Salin kode & install
-git clone <repo-url> /var/www/eureka-backend
-cd /var/www/eureka-backend/backend
-npm ci
-# Isi .env sesuai tabel 1.2, lalu:
-
-# 3) Build & jalankan (contoh pakai pm2)
-npm run build
-pm2 start npm --name eureka-backend -- run start
-pm2 save && pm2 startup
-
-# 4) Reverse proxy (contoh Nginx) → forward ke 127.0.0.1:3001
-#    server { server_name api.eureka-ai.web.id; location / { proxy_pass http://127.0.0.1:3001; ... } }
-```
-
-Cek sehat:
-
-```bash
-curl -s http://localhost:3001/ | head -5
-# dan dari luar: curl -s https://api.eureka-ai.web.id/
-```
-
----
-
-## 3. Konfigurasi Pakasir (dashboard app.pakasir.com → Edit Proyek)
-
-| Setting | Nilai |
+| Parameter | Nilai |
 |---|---|
-| **Webhook URL** | `https://api.eureka-ai.web.id/api/payments/webhook` (arahkan ke domain backend yang menerima webhook) |
-| **Redirect / callback** | dikendalikan `PAKASIR_REDIRECT_URL` = `https://www.eureka-ai.web.id/dashboard?upgrade=done` |
+| **Sistem Operasi** | Ubuntu 24.04 LTS |
+| **Zone Server** | `JKT-CYBER` · Jakarta Cyber |
+| **Jaringan** | IPv4 NAT Bersama |
+| **Alamat Private Server** | `10.20.12.10` (internal NIC, tidak diakses langsung dari internet) |
+| **Akses SSH** | `ssh -p 21171 root@31.58.103.5` (port publik `21171` → port `22` server) |
+| **Alokasi Port Publik** | `31.58.103.5:21171-21180` (`21172-21180` 1:1 ke port server yang sama) |
+| **Port Utama Hono API** | `21172` (`EUREKA_BIND_HOST=0.0.0.0`, listen pada `10.20.12.10:21172` & `127.0.0.1:21172`) |
+| **Port Proxy / Cadangan** | `21173` (Nginx reverse proxy opsional), `21174-21180` (layanan tambahan) |
 
-> Webhook Pakasir tidak bersignature — server memverifikasi `project` + `order_id`/`amount` lalu mengonfirmasi via API `transactiondetail` (fail-closed). Pastikan domain webhook di atas **dapat diakses publik** (bukan localhost).
-
----
-
-## 4. Checklist Verifikasi Pasca-Deploy
-
-- [ ] `GET https://api.eureka-ai.web.id/` → 200 (backend sehat)
-- [ ] `https://www.eureka-ai.web.id/` → landing page termuat, navbar & CTA berfungsi
-- [ ] `https://www.eureka-ai.web.id/sitemap.xml` → memuat URL halaman publik
-- [ ] `https://www.eureka-ai.web.id/robots.txt` → mengizinkan index + referensi sitemap
-- [ ] `/pricing` → pilih paket → halaman bayar Pakasir terbuka (`app.pakasir.com/pay/...`)
-- [ ] Bayar (sandbox) → kembali ke `/dashboard?upgrade=done` → ±15 dtk popup sukses + email premium masuk
-- [ ] `/api/payments/status` → `isPremium: true` setelah pembayaran terverifikasi
-- [ ] Login/register OTP → email kode masuk (Resend)
-- [ ] Google Search Console: submit `sitemap.xml`, cek metadata & JSON-LD halaman
-- [ ] Header respons: `content-security-policy`, `x-content-type-options: nosniff`, `x-frame-options: DENY`, `strict-transport-security` (produksi HTTPS) ada di halaman & API
+> **Penting (HTTPS pada IPv4 NAT Bersama):**
+> Karena port `80` dan `443` tidak dialokasikan langsung pada IPv4 NAT bersama, frontend HTTPS di Vercel (`https://www.eureka-ai.web.id`) serta OAuth callback (`Google`, `Canva`, `Notion`) & webhook pembayaran (`Mayar`, `Pakasir`) **wajib** terhubung melalui domain HTTPS (mis. `https://eureka-api.kapibara.ai.id`) menggunakan **Cloudflare Tunnel (`cloudflared`)** ke `http://127.0.0.1:21172` atau **Cloudflare Origin Rules** (`443` → `31.58.103.5:21172` / `21173`).
 
 ---
 
-## 4b. Rotasi `SUPABASE_SERVICE_ROLE_KEY` (wajib sebelum go-live)
+## 2. Langkah Migrasi Cepat ke VPS Baru
 
-Key lama pernah terekspos di riwayat git → **rotasi wajib**:
+### 2.1 Daftarkan SSH Key Deploy (Opsional — Tanpa Password Berulang)
+Dari laptop lokal, salin public key `~/.ssh/eureka_vps_deploy.pub` ke server baru:
 
-1. Supabase Dashboard → Project Settings → **API Keys** → `service_role` → **Reveal** → **Regenerate** (key lama langsung nonaktif).
-2. Update `SUPABASE_SERVICE_ROLE_KEY` di **semua** tempat: env VPS backend (`/var/www/eureka-backend/backend/.env`), Vercel (frontend, bila dipakai), dan `.env.local` lokal.
-3. Restart backend (`pm2 reload eureka-backend`) lalu verifikasi: `curl -s https://api.eureka-ai.web.id/api/health` → 200, dan `/api/payments/status` masih `isPremium` benar.
-4. Setelah aplikasi berjalan normal dengan key baru, jalankan `git log -S "<fragment-key-lama>"` — hasil kosong berarti key lama sudah tidak ada di sejarah yang aktif; bersihkan sisa riwayat dengan `git filter-repo`/BFG bila diperlukan (task 1.5).
+```bash
+ssh -p 21171 root@31.58.103.5 "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys" < ~/.ssh/eureka_vps_deploy.pub
+```
+
+### 2.2 Provisioning Server & Menjalankan `eureka-api` (Port `21172`)
+SSH ke server baru lalu jalankan `scripts/deploy-vps.sh`:
+
+```bash
+ssh -p 21171 root@31.58.103.5
+curl -fsSL https://raw.githubusercontent.com/riftyxso-afk/eureka-ai/master/scripts/deploy-vps.sh -o deploy-vps.sh
+bash deploy-vps.sh
+```
+
+Atau jalankan langsung dari laptop lokal menggunakan helper Python yang sudah diarahkan ke `31.58.103.5:21171`:
+
+```powershell
+# Sinkronisasi semua variabel backend dari .env.local lokal -> /opt/eureka-ai/.env.local (otomatis set PORT=21172 & EUREKA_BIND_HOST=0.0.0.0)
+python scripts/vps-env-sync.py
+
+# Restart & verifikasi health di dalam VPS
+python scripts/vps-run.py "pm2 restart eureka-api --update-env && curl -s http://127.0.0.1:21172/api/health && curl -s http://10.20.12.10:21172/api/health"
+```
+
+Verifikasi dari internet (port publik NAT `21172`):
+
+```bash
+curl -s http://31.58.103.5:21172/api/health
+```
+
+### 2.3 Menghubungkan Domain HTTPS (`eureka-api.kapibara.ai.id`)
+Pilih salah satu metode di `scripts/setup-nginx-ssl.sh`:
+
+1. **Metode A — Cloudflare Tunnel (Paling bersih untuk NAT VPS):**
+   - Buat tunnel di Cloudflare Zero Trust → arahkan `https://eureka-api.kapibara.ai.id` ke `http://127.0.0.1:21172`.
+   - Di VPS jalankan:
+     ```bash
+     CF_TUNNEL_TOKEN="<token_tunnel>" bash /opt/eureka-ai/scripts/setup-nginx-ssl.sh
+     ```
+2. **Metode B — Cloudflare DNS Proxied + Origin Rule ke Port `21172` / `21173`:**
+   - Arahkan DNS `A` record `eureka-api` → `31.58.103.5` (**Proxied / Orange Cloud ON**).
+   - Buat **Origin Rule** di Cloudflare: jika Hostname `eureka-api.kapibara.ai.id`, rewrite Destination Port ke `21172` (langsung ke Hono) atau `21173` (melalui Nginx setelah menjalankan `bash /opt/eureka-ai/scripts/setup-nginx-ssl.sh`).
+   - Set `TRUST_CLOUDFLARE_HEADERS=true` di `/opt/eureka-ai/.env.local` bila trafik masuk melalui Cloudflare.
 
 ---
 
-## 5. Rollback
+## 3. Variabel Lingkungan Penting
 
-- **Frontend**: Vercel → Deployments → pilih versi sebelumnya → Promote.
-- **Backend**: `pm2 reload eureka-backend` ke versi commit sebelumnya (`git checkout <rev> && npm ci && npm run build && pm2 reload`).
-- **DB**: semua patch bersifat aditif (kecuali migrasi pembayaran yang menyebutkan DROP — backup Supabase dulu). Rollback referral = drop kolom `referral_code/referred_by/referral_rewarded`.
+### 3.1 Backend (`/opt/eureka-ai/.env.local` pada VPS)
+- `PORT=21172` & `EUREKA_BIND_HOST=0.0.0.0`
+- `CORS_ORIGIN=https://www.eureka-ai.web.id` (wajib origin frontend lengkap dengan `https://`)
+- `NEXT_PUBLIC_SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` (serta `SUPABASE_RELAY_URL` + `SUPABASE_RELAY_SECRET` bila ISP lokal membatasi koneksi langsung ke Supabase)
+- Provider AI: `DAHONO_API_KEY`, `JUANROUTER_API_KEY`, `OPENROUTER_API_KEY`, `NUSAROUTER_API_KEY`, `OPENAGENTIC_API_KEY`, `CIORA_API_KEY`
+- Pembayaran & Email: `MAYAR_API_KEY`, `PAKASIR_PROJECT`, `PAKASIR_API_KEY`, `PAKASIR_REDIRECT_URL`, `RESEND_API_KEY`, `CRON_SECRET`
+- Konektor OAuth: `CONNECTOR_PUBLIC_ORIGIN=https://eureka-api.kapibara.ai.id`, `CONNECTOR_APP_ORIGIN=https://www.eureka-ai.web.id`, `CONNECTOR_ENCRYPTION_KEY`, serta kredensial Google / Canva / Notion
+
+### 3.2 Frontend (Vercel → Environment Variables)
+- `NEXT_PUBLIC_API_URL=https://eureka-api.kapibara.ai.id` (tanpa `/` di akhir)
+- `NEXT_PUBLIC_SUPABASE_URL` & `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_RELAY_SECRET` (sama dengan nilai di VPS bila fitur relay `/api/internal/supabase` digunakan)
+
+---
+
+## 4. Checklist Verifikasi Pasca-Migrasi
+
+- [ ] `curl -s http://10.20.12.10:21172/api/health` (dari dalam VPS) → `{"ok":true,"service":"eureka-ai-backend",...}`
+- [ ] `curl -s http://31.58.103.5:21172/api/health` (dari luar via NAT port `21172`) → `200 OK`
+- [ ] `curl -s https://eureka-api.kapibara.ai.id/api/health` → `200 OK` dengan header `strict-transport-security`, `x-content-type-options: nosniff`, `x-frame-options: DENY`
+- [ ] Login Email/Google & OTP Resend berjalan lancar
+- [ ] Chat Momo SSE streaming & pembuatan catatan tidak ter-buffer
+- [ ] Webhook Mayar (`/api/payments/mayar/webhook`) & Pakasir (`/api/payments/webhook`) mengarah ke domain HTTPS backend baru

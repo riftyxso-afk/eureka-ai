@@ -1,38 +1,48 @@
 #!/usr/bin/env bash
 #
-# Eureka.AI — Deploy backend API ke VPS (Ubuntu/Debian) via Node + pm2
+# Eureka.AI — Deploy backend API ke Ubuntu 24.04 LTS (JKT-CYBER · IPv4 NAT Bersama)
+#
+# Spesifikasi Server Produksi Baru:
+#   - OS                : Ubuntu 24.04 LTS
+#   - Zone              : JKT-CYBER · Jakarta Cyber
+#   - Jaringan          : IPv4 NAT Bersama
+#   - Private IP server : 10.20.12.10
+#   - SSH               : ssh -p 21171 root@31.58.103.5  (menuju port 22 server)
+#   - Port publik NAT   : 31.58.103.5:21172-21180 (1:1 ke port internal server)
+#   - Port API utama    : 21172 (bind 0.0.0.0:21172 / 10.20.12.10:21172)
 #
 # Cara pakai:
-#   1. SSH ke VPS kamu:  ssh root@IP_VPS
-#   2. Salin script ini ke VPS, lalu jalankan:
-#        bash deploy-vps.sh
-#   3. Setelah selesai, isi .env.local:
-#        nano /opt/eureka-ai/.env.local
-#      (salin isi dari .env.local laptop kamu)
-#   4. Restart:  pm2 restart eureka-api
-#   5. Cek:      curl http://localhost:3001/api/health
+#   1. SSH ke VPS:  ssh -p 21171 root@31.58.103.5
+#   2. Jalankan:    bash deploy-vps.sh
+#   3. Isi env:     nano /opt/eureka-ai/.env.local  (atau jalankan python scripts/vps-env-sync.py dari laptop)
+#   4. Restart:     pm2 restart eureka-api
+#   5. Cek lokal:   curl http://127.0.0.1:21172/api/health
+#      Cek private: curl http://10.20.12.10:21172/api/health
+#      Cek publik : curl http://31.58.103.5:21172/api/health
 #
-# Prasyarat: Ubuntu 20.04/22.04/24.04 atau Debian 11/12, akses root.
 set -euo pipefail
 
-REPO_URL="https://github.com/riftyxso-afk/eureka-ai.git"
-APP_DIR="/opt/eureka-ai"
-BRANCH="master"
-PORT="${PORT:-3001}"
+REPO_URL="${REPO_URL:-https://github.com/riftyxso-afk/eureka-ai.git}"
+APP_DIR="${APP_DIR:-/opt/eureka-ai}"
+BRANCH="${BRANCH:-master}"
+PORT="${PORT:-21172}"
+BIND_HOST="${EUREKA_BIND_HOST:-0.0.0.0}"
+PRIVATE_IP="${PRIVATE_IP:-10.20.12.10}"
+PUBLIC_NAT_IP="${PUBLIC_NAT_IP:-31.58.103.5}"
 
-echo "==> [1/6] Update sistem & install alat dasar"
+echo "==> [1/7] Update sistem Ubuntu 24.04 LTS & install dependensi dasar"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y curl git build-essential ca-certificates gnupg
+apt-get install -y curl git build-essential ca-certificates gnupg ufw python3 python3-reportlab
 
-echo "==> [2/6] Install Node.js 22 (LTS)"
+echo "==> [2/7] Install Node.js 22 (LTS)"
 if ! command -v node >/dev/null 2>&1 || [[ "$(node -v)" != v22* ]]; then
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
   apt-get install -y nodejs
 fi
 echo "    Node: $(node -v) | npm: $(npm -v)"
 
-echo "==> [3/6] Clone/update repo"
+echo "==> [3/7] Clone / update repositori Eureka.AI"
 if [ -d "$APP_DIR/.git" ]; then
   cd "$APP_DIR"
   git fetch origin
@@ -43,58 +53,66 @@ else
   git clone --branch "$BRANCH" "$REPO_URL" "$APP_DIR"
 fi
 
-echo "==> [4/6] Install dependensi"
+echo "==> [4/7] Install dependensi aplikasi & backend Hono"
 cd "$APP_DIR"
-# Deps root (dipakai route app/api: next, supabase, openai, dll) — tanpa dev deps berat
 npm install --omit=dev --no-audit --no-fund
-# Deps backend (hono, @hono/node-server, tsx)
 cd "$APP_DIR/backend"
 npm install --no-audit --no-fund
 
-echo "==> [5/6] Install & konfigurasi pm2"
+echo "==> [5/7] Konfigurasi firewall UFW aman untuk NAT (SSH 22/21171 + Layanan 21172-21180)"
+# PENTING: Gateway NAT meneruskan 31.58.103.5:21171 -> port 22 internal server!
+# Selalu izinkan port 22 DAN 21171 sebelum menyalakan UFW agar SSH tidak terkunci.
+ufw allow 22/tcp >/dev/null 2>&1 || true
+ufw allow 21171/tcp >/dev/null 2>&1 || true
+ufw allow 21172:21180/tcp >/dev/null 2>&1 || true
+
+echo "==> [6/7] Install & konfigurasi pm2"
 if ! command -v pm2 >/dev/null 2>&1; then
   npm install -g pm2
 fi
 
-cat > /opt/eureka-ai/backend/ecosystem.config.cjs <<'EOF'
-/** pm2 config — Eureka.AI backend API */
+cat > "$APP_DIR/backend/ecosystem.config.cjs" <<EOF
+/** pm2 config — Eureka.AI backend API (Ubuntu 24.04 · JKT-CYBER NAT) */
 module.exports = {
   apps: [
     {
       name: "eureka-api",
-      cwd: "/opt/eureka-ai/backend",
+      cwd: "${APP_DIR}/backend",
       script: "node_modules/.bin/tsx",
       args: "src/server.ts",
       instances: 1,
       autorestart: true,
-      max_memory_restart: "700M",
+      max_memory_restart: "650M",
       env: {
         NODE_ENV: "production",
-        PORT: process.env.PORT || "3001",
+        NODE_OPTIONS: "--max-old-space-size=512",
+        PORT: "${PORT}",
+        EUREKA_BIND_HOST: "${BIND_HOST}",
       },
     },
   ],
 };
 EOF
 
-echo "==> [6/6] Mulai service"
-cd /opt/eureka-ai/backend
-# Pastikan .env.local ada (dibaca otomatis oleh server.ts dari repo root)
-if [ ! -f /opt/eureka-ai/.env.local ]; then
-  echo "    ⚠️  /opt/eureka-ai/.env.local belum ada."
-  echo "    Salin dari laptop:  scp .env.local root@IP_VPS:/opt/eureka-ai/.env.local"
+echo "==> [7/7] Mulai service eureka-api pada port ${PORT}"
+cd "$APP_DIR/backend"
+if [ ! -f "$APP_DIR/.env.local" ]; then
+  echo "    ⚠️  $APP_DIR/.env.local belum ada."
+  echo "    Salin dari laptop: scp -P 21171 .env.local root@${PUBLIC_NAT_IP}:${APP_DIR}/.env.local"
+  echo "    Atau jalankan:     VPS_PW=... python scripts/vps-env-sync.py"
 fi
-pm2 startOrRestart ecosystem.config.cjs
+pm2 startOrRestart ecosystem.config.cjs --update-env
 pm2 save
 pm2 startup systemd -u root --hp /root 2>/dev/null || true
 
 echo ""
-echo "✅ SELESAI!"
-echo "   Cek status : pm2 status"
-echo "   Cek health : curl http://localhost:3001/api/health"
-echo "   Log        : pm2 logs eureka-api"
+echo "✅ DEPLOY SELESAI!"
+echo "   OS / Zone    : Ubuntu 24.04 LTS · JKT-CYBER (IPv4 NAT Bersama)"
+echo "   Private Bind : http://${PRIVATE_IP}:${PORT}/api/health"
+echo "   Public NAT   : http://${PUBLIC_NAT_IP}:${PORT}/api/health"
+echo "   Port Alokasi : ${PUBLIC_NAT_IP}:21172-21180 (SSH: 21171 -> 22)"
 echo ""
-echo "📌 Jangan lupa (opsional tapi disarankan):"
-echo "   - Buka firewall port 3001 (ufw allow 3001) ATAU pasang nginx reverse proxy"
-echo "   - Set NEXT_PUBLIC_API_URL=http://IP_VPS:3001 di Vercel"
-echo "   - Disarankan beli domain + HTTPS via nginx/certbot"
+echo "📌 HTTPS untuk Frontend Vercel & Webhook (tanpa port 80/443 pada NAT):"
+echo "   Jalankan scripts/setup-nginx-ssl.sh untuk memasang Cloudflare Tunnel"
+echo "   (https://eureka-api.kapibara.ai.id -> http://127.0.0.1:${PORT}) atau"
+echo "   gunakan Cloudflare Origin Rule (443 -> ${PUBLIC_NAT_IP}:${PORT})."

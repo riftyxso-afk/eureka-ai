@@ -34,7 +34,8 @@ import {
 import { recordActivity } from "@/lib/progress-store";
 import { acquirePdfSlot, releasePdfSlot } from "@/lib/jobQueue";
 import { checkRateLimit, ensureRateLimitPrune } from "@/lib/rateLimit";
-import { requirePro } from "@/lib/assistant/auth";
+import { requireAuth } from "@/lib/assistant/auth";
+import { getPremiumStatus } from "@/lib/premium";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -129,7 +130,7 @@ export async function GET(
     const token = req.nextUrl.searchParams.get("token") ?? "";
     if (token) authHeader = `Bearer ${token}`;
   }
-  const auth = await requirePro(authHeader, userId);
+  const auth = await requireAuth(authHeader, userId);
   if (auth.error) {
     return Response.json({ error: auth.error }, { status: auth.status ?? 401 });
   }
@@ -217,14 +218,15 @@ export async function GET(
                 (pct, msg) => emitProgress(controller, 36 + pct * 0.03, msg)
               );
             }
-            // Bab yang belum dapat gambar → generate ilustrasi AI (Cloudflare
-            // FLUX) supaya setiap bab punya gambar yang selalu tampil.
-            chapterImages = await generateAiImagesForChapters(
-              enriched.chapters,
-              chapterImages,
-              { title: note?.title, subject: note?.subject },
-              (pct, msg) => emitProgress(controller, 36 + pct * 0.04, msg)
-            );
+            // Bab yang belum dapat gambar → generate ilustrasi AI khusus pengguna Pro.
+            if ((await getPremiumStatus(auth.userId)).isPremium) {
+              chapterImages = await generateAiImagesForChapters(
+                enriched.chapters,
+                chapterImages,
+                { title: note?.title, subject: note?.subject },
+                (pct, msg) => emitProgress(controller, 36 + pct * 0.04, msg)
+              );
+            }
             emitProgress(
               controller,
               39,

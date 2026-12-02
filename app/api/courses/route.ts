@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { requireCourseAccess } from "@/lib/courses/access";
+import { requirePro } from "@/lib/assistant/auth";
 import { consumeCourseAiQuota, enrollInCourse, getCourseCatalog, getCourseOverview, savePersonalCourse } from "@/lib/courses/server";
 import { generateCourseSyllabus, normalizePersonalDraft, validatePersonalCourseInput } from "@/lib/courses/generator";
 import { toSyllabusOverview, toSyllabusPreview } from "@/lib/courses/dto";
@@ -21,7 +22,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireCourseAccess(req.headers.get("authorization"));
+  const auth = await (process.env.NODE_ENV === "development"
+    ? requireCourseAccess(req.headers.get("authorization"))
+    : requirePro(req.headers.get("authorization")));
   if (auth.error) return NextResponse.json({ error: auth.error }, { status: auth.status });
   try {
     if (Number(req.headers.get("content-length")) > 21_000_000) {
