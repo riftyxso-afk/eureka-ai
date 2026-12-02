@@ -6,36 +6,34 @@ import StudyArt, { type StudyArtName } from "@/components/dashboard/StudyArt";
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  BookOpen,
-  CalendarDays,
-  Crown,
-  Flame,
-  FolderOpen,
-  GraduationCap,
-  Headphones,
-  Layers,
-  LayoutGrid,
-  ListChecks,
-  Menu,
-  MessageCircle,
-  Network,
-  NotebookPen,
-  Search,
-  Settings,
-  StickyNote,
-  Trophy,
-  User,
-  X,
-} from "lucide-react";
+import Settings from "kubai-icons-react/icons/settings";
+import Menu from "kubai-icons-react/icons/menu";
+import Search from "kubai-icons-react/icons/search";
+import X from "kubai-icons-react/icons/circle-x";
 import type { AssistantChatSession } from "@/lib/assistant/types";
+import BookOpen from "kubai-icons-react/icons/book-open";
+import NotebookPen from "kubai-icons-react/icons/notebook-pen";
+import Network from "kubai-icons-react/icons/network";
+import ListChecks from "kubai-icons-react/icons/list-checks";
+import Layers from "kubai-icons-react/icons/layers";
+import FolderOpen from "kubai-icons-react/icons/folder-open";
+import MessageCircle from "kubai-icons-react/icons/message-circle";
+import Headphones from "kubai-icons-react/icons/headphones";
+import StickyNote from "kubai-icons-react/icons/sticky-note";
+import GraduationCap from "kubai-icons-react/icons/graduation-cap";
+import CalendarDays from "kubai-icons-react/icons/calendar-days";
+import Trophy from "kubai-icons-react/icons/trophy";
+import Grid from "kubai-icons-react/icons/grid";
+import Flame from "kubai-icons-react/icons/flame";
+import Crown from "kubai-icons-react/icons/crown";
+import User from "kubai-icons-react/icons/user";
 import { usePremium } from "@/lib/usePremium";
 
 const BASE = "/dashboard-v2";
 const navigation = [
   { group: "Akun", label: "Pengaturan", href: BASE + "/pengaturan", icon: Settings },
   { group: "Belajar", label: "Teman belajar", href: BASE + "/teman", icon: User },
-  { group: "Utama", label: "Beranda", href: BASE, icon: LayoutGrid, color: "#e9b13b" },
+  { group: "Utama", label: "Beranda", href: BASE, icon: Grid, color: "#e9b13b" },
   { group: "Utama", label: "Catatan", href: BASE + "/catatan", icon: NotebookPen },
   { group: "Utama", label: "Tanya Momo", href: BASE + "/tanya-momo", icon: MessageCircle, color: "#f18d5c" },
   { group: "Belajar", label: "Mata Pelajaran", href: BASE + "/mata-pelajaran", icon: BookOpen },
@@ -57,7 +55,7 @@ const navigationGroups = ["Utama", "Belajar", "Progres", "Akun"];
 
 export function V2MenuArt({ index }: { index: number }) {
   const Icon = [BookOpen, NotebookPen, Network, ListChecks, Layers, FolderOpen, MessageCircle, Headphones, StickyNote, Flame, User, Crown][index] ?? BookOpen;
-  return <span className="v2-menu-art" aria-hidden="true"><Icon size={20} strokeWidth={2.1} color={index === 0 || index === 8 ? "#e9b13b" : index === 6 ? "#f18d5c" : "#8253d4"} /></span>;
+  return <span className="v2-menu-art" aria-hidden="true"><Icon size="100%" trigger="none" color={index === 0 || index === 8 ? "#e9b13b" : index === 6 ? "#f18d5c" : "#8253d4"} /></span>;
 }
 
 function notifyDrawerState(isOpen: boolean) {
@@ -163,7 +161,7 @@ export default function V2MobileSidebar({ sections = [], sessions, desktop = fal
 
   return <div className={`v2-mobile-navigation${desktop ? " is-desktop-enabled" : ""}`}>
     <button type="button" className="v2-mobile-menu-toggle" aria-label="Buka sidebar"
-      aria-haspopup="dialog" aria-controls={id} aria-expanded={open} onClick={show}><Menu size={21} /></button>
+      aria-haspopup="dialog" aria-controls={id} aria-expanded={open} onClick={show}><Menu size={21} trigger="none" /></button>
     <dialog ref={dialog} id={id} className="v2-mobile-drawer" aria-labelledby={id + "-title"}
       onAnimationEnd={event => {
         if (event.target === event.currentTarget && event.animationName === "v2-drawer-out") {
@@ -180,9 +178,9 @@ export default function V2MobileSidebar({ sections = [], sessions, desktop = fal
       {open && <>
       <header className="v2-drawer-heading">
         <div className="v2-drawer-brand"><strong id={id + "-title"}><Image src="/icons/momo-192.png" alt="" width={32} height={32} className="eureka-brand-mark" />eureka!</strong><span>Ruang belajarmu</span></div>
-        <button type="button" aria-label="Tutup sidebar" onClick={close} autoFocus><X size={20} /></button>
+        <button type="button" aria-label="Tutup sidebar" onClick={close} autoFocus><X size={20} trigger="none" /></button>
       </header>
-      <label className="v2-drawer-search"><Search size={17} aria-hidden="true" />
+      <label className="v2-drawer-search"><Search size={17} trigger="none" aria-hidden="true" />
         <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={sessions ? "Cari menu atau percakapan…" : "Cari menu…"} aria-label="Cari menu atau chat" />
       </label>
       <nav aria-label="Navigasi Eureka">
@@ -200,7 +198,7 @@ export default function V2MobileSidebar({ sections = [], sessions, desktop = fal
               const active = item.href === BASE ? pathname === BASE
                 : !item.href.includes("#") && (pathname === item.href || pathname.startsWith(item.href + "/"));
               return <Link key={item.href} href={item.href} onClick={follow} aria-current={active ? "page" : undefined}>
-                <span className="v2-menu-art" aria-hidden="true">{studyArt ? <StudyArt name={studyArt} size={24} /> : <Icon size={19} strokeWidth={2.1} color={item.color ?? "#8253d4"} />}</span><span>{item.label}</span>
+                <span className="v2-menu-art" aria-hidden="true">{studyArt ? <StudyArt name={studyArt} /> : <Icon size="100%" trigger="none" color={item.color ?? "#8253d4"} />}</span><span>{item.label}</span>
                 {studyArt && <span className="v2-drawer-pro v2-drawer-beta">Beta</span>}
                 {locked && <span className="v2-drawer-pro">Pro</span>}
                 {active && <span className="v2-drawer-active-dot" aria-hidden="true" />}

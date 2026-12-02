@@ -1,11 +1,11 @@
 .v2-mobile-navigation { display: none; }
 .v2-mobile-navigation.is-desktop-enabled { display: flex; flex: none; align-items: center; }
 .v2-menu-art {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 34px;
   height: 34px;
   flex: none;
+  contain: strict;
 }
 
 @media (max-width: 700px) {
