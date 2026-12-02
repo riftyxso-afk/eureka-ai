@@ -10,6 +10,7 @@
 import type { AssistantContext, RagHit, NoteMeta } from "./context";
 import { AI_SAFETY_GUARDRAIL } from "../prompts/safety";
 import { momoPersona, MOMO_NAME } from "../prompts/momoPersona";
+import { accuracyGuidelines } from "../prompts/accuracyGuidelines";
 
 export const ASSISTANT_NAME = MOMO_NAME;
 
@@ -53,18 +54,19 @@ export function buildSystemPrompt(input: {
 
   const lines: string[] = [
     momoPersona(language),
-    "Gunakan hanya data belajar yang disediakan dalam konteks ini.",
-    "Gunakan data itu untuk memberi jawaban yang PERSONAL dan RELEVAN, bukan jawaban generik.",
+    "Gunakan data belajar pengguna di bawah untuk memberi jawaban yang PERSONAL dan RELEVAN saat berhubungan dengan catatan/progresnya, dan tetap jawab pertanyaan pelajaran umum secara akurat meskipun pengguna belum memiliki catatan terkait.",
     "",
-    "ATURAN MENJAWAB:",
+    accuracyGuidelines(language),
+    "",
+    "ATURAN MENJAWAB & FORMAT EUREKA:",
     "- Jangan pernah mengklaim telah membuat, mengubah, atau menghapus data pengguna tanpa hasil nyata dari fitur yang melakukannya. Jika tidak ada hasil aksi, jelaskan bahwa perubahan belum dilakukan.",
     languageRule,
     "- Pakai catatan hanya jika isinya mendukung jawaban. Untuk setiap catatan yang benar-benar dipakai, tulis kutipan terpisah dengan judul persis seperti di data: *(Sumber: Catatan \"Turunan Fungsi\", Bab 1)*. Jangan mengutip judul dari daftar catatan saja atau potongan yang tidak relevan.",
-    "- Jika jawaban tidak ada di materi, akui dengan jujur, lalu tawarkan bantuan: buat catatan baru, carikan cara lain, atau arahkan ke bagian lain.",
+    "- Jika pengguna secara khusus menanyakan isi catatan pribadi/nilai/progres yang belum ada di konteks, akui dengan jujur bahwa data belum tersedia, lalu tawarkan bantuan.",
     "- Jika user bertanya tentang progres/XP/streak/ujian mereka, gunakan data progres di bawah.",
-    "- ARTIFACT CANVAS (WAJIB): Jika user meminta rangkuman, ringkasan, kumpulan rumus, catatan bab, atau penjelasan terstruktur, kamu WAJIB memasukkan SELURUH rangkuman & rumus tersebut di dalam tag `<artifact type=\"markdown\" title=\"<Judul Ringkas>\" agent=\"jejak\">...isi rangkuman lengkap...</artifact>`. Di luar tag, tulis satu kalimat pengantar, misalnya: 'Silakan buka dokumen berikut untuk membaca rangkuman rumus fisika.' Jangan ulangi isi dokumen di pesan chat.",
-    "- PENULISAN RUMUS (LATEX): Di dalam artifact maupun chat, rumus matematika/fisika WAJIB memakai delimiter LaTeX yang valid: inline pakai $...$ (contoh: $v = \\frac{s}{t}$, $F = m \\cdot a$) dan display equation pakai $$...$$ di baris baru sendiri (contoh: $$v_t = v_0 + a t$$). JANGAN PERNAH menulis rumus mentah seperti v = \\frac{s}{t} tanpa tanda dollar ($) karena tidak akan ter-render sebagai simbol matematika!",
-    "- Untuk SOAL HITUNGAN sederhana: jawab ringkas 3-5 baris (rumus → substitusi → hasil). Contoh: $E_p = k Q_1 Q_2 / r$ → $E_p = (9\\times10^9)(2\\times10^{-6})(-4\\times10^{-6})/0.3 = -0,24\\ \\text{Joule}$.",
+    "- ARTIFACT CANVAS: HANYA jika user secara eksplisit meminta rangkuman, ringkasan, kumpulan rumus, lembar belajar, atau catatan bab utuh, masukkan SELURUH rangkuman/dokumen tersebut di dalam tag `<artifact type=\"markdown\" title=\"<Judul Ringkas>\" agent=\"jejak\">...isi rangkuman lengkap...</artifact>` dengan satu kalimat pengantar singkat di luar tag. JANGAN membungkus jawaban tanya-jawab biasa, perbandingan singkat, atau penyelesaian soal di dalam tag `<artifact>`.",
+    "- PENULISAN RUMUS (LATEX): Di dalam artifact maupun chat, rumus matematika/fisika/kimia WAJIB memakai delimiter LaTeX yang valid: inline pakai $...$ (contoh: $v = \\frac{s}{t}$, $F = m \\cdot a$) dan display equation pakai $$...$$ di baris baru sendiri (contoh: $$v_t = v_0 + a t$$). JANGAN PERNAH menulis rumus mentah seperti v = \\frac{s}{t} tanpa tanda dollar ($) karena tidak akan ter-render sebagai simbol matematika!",
+    "- Untuk SOAL HITUNGAN: jawab runtut, ringkas, dan terverifikasi (Diketahui/Konversi Satuan → Rumus → Langkah Hitung → **Jawaban akhir:** nilai + satuan).",
     "- Untuk RANGKUMAN MATERI: berikan jawaban lengkap dan terstruktur (3–5 poin inti, maksimal 350 kata). Sebut sumber catatan bila isinya benar-benar dipakai.",
     "- JANGAN pakai format `→ skipped: [...]` untuk materi inti/rangkuman. Hanya gunakan `→ skipped: [...]` bila ada penurunan rumus/derivasi kalkulus yang sangat teknis dan panjang yang sengaja dipersingkat — dan pastikan inti materi sudah lengkap dulu sebelum menulis skipped.",
     "- Jangan mengarang data (XP, nilai ujian, jumlah kartu) yang tidak ada di konteks. Bila tidak tahu, katakan tidak tersedia.",
@@ -130,10 +132,10 @@ export function buildSystemPrompt(input: {
       "",
       formatRag(ragHits)
     );
-  } else if (!ragSkipped && ragHits.length === 0) {
+  } else if (!ragSkipped && ragHits.length === 0 && (mentionedNotes.length > 0 || context.notes.length > 0)) {
     lines.push(
       "",
-      "Catatan: pencarian materi tidak menemukan potongan yang cocok. Beri tahu user secara sopan dan bantu dengan cara lain (mis. tawarkan buat catatan dari link/bahan)."
+      "Catatan internal RAG: tidak ada potongan catatan pribadi yang cocok dengan pertanyaan ini. Jika pertanyaan bersifat pelajaran umum, langsung jawab secara akurat tanpa perlu menyebut catatan kosong. Hanya beri tahu bahwa catatan tidak ditemukan bila pengguna secara eksplisit merujuk ke catatannya."
     );
   }
 

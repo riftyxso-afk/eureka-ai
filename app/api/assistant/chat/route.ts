@@ -677,7 +677,7 @@ export async function POST(req: NextRequest) {
                 },
                 history,
                 maxTokens: maxTokensBySpeed[speedMode] ?? 3200,
-                temperature: speedMode === "fast" ? 0.4 : 0.7,
+                temperature: speedMode === "normal" ? 0.3 : 0.25,
                 visionImage,
                 speedMode,
                 forChat: true,
