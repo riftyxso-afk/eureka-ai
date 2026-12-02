@@ -163,25 +163,27 @@
 .study-focus-switcher {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  justify-content: center;
+  gap: 4px;
   max-width: 880px;
   margin: 0 auto 6px;
 }
 .study-focus-switcher button {
-  min-height: 30px;
+  min-height: 28px;
   padding: 3px 10px;
-  border: 1px solid var(--learn-line);
+  border: 0;
   border-radius: 999px;
-  background: var(--learn-bg);
+  background: transparent;
   color: var(--learn-muted);
   font-size: 11.5px;
-  font-weight: 700;
+  font-weight: 650;
   cursor: pointer;
 }
+.study-focus-switcher button:hover:not(:disabled) { color: var(--learn-ink); }
 .study-focus-switcher button[aria-checked="true"] {
-  border-color: var(--learn-accent);
-  background: color-mix(in srgb, var(--learn-accent) 13%, var(--learn-bg));
+  background: color-mix(in srgb, var(--learn-accent) 14%, transparent);
   color: var(--learn-accent);
+  font-weight: 750;
 }
 .study-attach-chip-row {
   display: flex;

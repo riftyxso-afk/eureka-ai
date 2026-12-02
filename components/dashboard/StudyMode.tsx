@@ -6,7 +6,7 @@ import ArrowUp from "kubai-icons-react/icons/arrow-up";
 import ChevronDown from "kubai-icons-react/icons/chevron-down";
 import BookOpen from "kubai-icons-react/icons/book-open";
 import Timer from "kubai-icons-react/icons/timer";
-import { FileText, Film, Image as ImageIcon, Paperclip, X } from "lucide-react";
+import { FileText, Film, Image as ImageIcon, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import StudyArt from "@/components/dashboard/StudyArt";
@@ -58,7 +58,9 @@ export default function StudyMode({ active }: { active: boolean }) {
   const { isPremium, loading: planLoading } = usePremium();
   const input = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const attachMenuRef = useRef<HTMLDivElement>(null);
   const [fileAccept, setFileAccept] = useState(STUDY_ACCEPT_ALL);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [goal, setGoal] = useState("");
   const [studyFocus, setStudyFocus] = useState<StudyFocusMode>("understand");
   const [attachment, setAttachment] = useState<StudyAttachment | null>(null);
@@ -72,7 +74,7 @@ export default function StudyMode({ active }: { active: boolean }) {
   const [error, setError] = useState("");
   const [end, setEnd] = useState<number | null>(null);
   const [seconds, setSeconds] = useState(focusLength);
-  const { notes, loading, error: noteError, refresh } = useDashboardNotes(active && notesOpen);
+  const { notes, loading, error: noteError, refresh } = useDashboardNotes(active && (notesOpen || Boolean(noteId)));
 
   useEffect(() => {
     if (!active) return;
@@ -86,6 +88,22 @@ export default function StudyMode({ active }: { active: boolean }) {
       if (storedEnd > 0 && Number.isFinite(storedEnd)) setEnd(storedEnd);
     } catch { /* Storage is optional. */ }
   }, [active]);
+
+  useEffect(() => {
+    if (!attachMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!attachMenuRef.current?.contains(event.target as Node)) setAttachMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAttachMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [attachMenuOpen]);
 
   useEffect(() => {
     if (end === null) return;
@@ -116,6 +134,7 @@ export default function StudyMode({ active }: { active: boolean }) {
 
   function triggerPick(accept: string) {
     if (opening || preparingFile) return;
+    setAttachMenuOpen(false);
     setFileAccept(accept);
     requestAnimationFrame(() => fileInput.current?.click());
   }
@@ -159,6 +178,7 @@ export default function StudyMode({ active }: { active: boolean }) {
   }
 
   const canSubmit = (goal.trim().length > 0 || Boolean(attachment)) && !opening && !preparingFile;
+  const selectedNote = notes.find((n) => n.id === noteId);
 
   return (
     <section hidden={!active} className="dv2-study-mode" aria-labelledby="dv2-study-title">
@@ -170,56 +190,67 @@ export default function StudyMode({ active }: { active: boolean }) {
           />
         ) : <>
         <h1 id="dv2-study-title">Apa yang ingin kamu kuasai?</h1>
-        <div className="dv2-study-focus-row" role="radiogroup" aria-label="Strategi Mode Belajar">
-          {FOCUS_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              role="radio"
-              aria-checked={studyFocus === opt.id}
-              disabled={opening}
-              title={opt.hint}
-              onClick={() => setStudyFocus(opt.id)}
-            >
-              <strong>{opt.label}</strong>
-              <span>{opt.hint}</span>
-            </button>
-          ))}
+
+        <div className="dv2-study-focus-wrap">
+          <div className="dv2-study-focus-pills" role="radiogroup" aria-label="Strategi Mode Belajar">
+            {FOCUS_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={studyFocus === opt.id}
+                disabled={opening}
+                title={opt.hint}
+                onClick={() => setStudyFocus(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <form className="dv2-study-composer" onSubmit={event => { event.preventDefault(); void submitGoal(); }}>
           <div className="dv2-study-input">
-            {attachment && (
-              <div className="dv2-study-attach-preview" aria-label="Lampiran Mode Belajar">
-                {attachment.kind === "image" ? (
-                  <img src={attachment.dataUrl} alt="Pratinjau foto" className="dv2-study-attach-thumb" />
-                ) : attachment.kind === "video" || attachment.kind === "audio" ? (
-                  <span className="dv2-study-attach-icon" aria-hidden="true"><Film size={18} /></span>
-                ) : (
-                  <span className="dv2-study-attach-icon" aria-hidden="true"><DocumentLogo name={attachment.filename} /></span>
+            {(attachment || selectedNote || preparingFile) && (
+              <div className="dv2-study-chips">
+                {attachment && (
+                  <span className="dv2-study-chip" aria-label="Lampiran Mode Belajar">
+                    {attachment.kind === "image" ? (
+                      <img src={attachment.dataUrl} alt="" className="dv2-study-chip-thumb" />
+                    ) : attachment.kind === "video" || attachment.kind === "audio" ? (
+                      <Film size={14} aria-hidden="true" />
+                    ) : (
+                      <span className="dv2-study-chip-doc" aria-hidden="true"><DocumentLogo name={attachment.filename} /></span>
+                    )}
+                    <span className="dv2-study-chip-name" title={attachment.filename}>{attachment.filename}</span>
+                    <button
+                      type="button"
+                      disabled={opening}
+                      aria-label="Hapus lampiran"
+                      onClick={() => setAttachment(null)}
+                    >
+                      <X size={13} />
+                    </button>
+                  </span>
                 )}
-                <div className="dv2-study-attach-meta">
-                  <strong title={attachment.filename}>{attachment.filename}</strong>
-                  <small>
-                    {attachment.kind === "image"
-                      ? "Foto siap dianalisis visual"
-                      : attachment.kind === "video" || attachment.kind === "audio"
-                        ? "Video/audio siap ditranskripsi & dibahas"
-                        : "Dokumen siap dibedah mendalam"}
-                  </small>
-                </div>
-                <button
-                  type="button"
-                  disabled={opening}
-                  aria-label="Hapus lampiran"
-                  title="Hapus lampiran"
-                  onClick={() => setAttachment(null)}
-                >
-                  <X size={15} />
-                </button>
+                {selectedNote && (
+                  <span className="dv2-study-chip">
+                    <BookOpen size={14} aria-hidden="true" />
+                    <span className="dv2-study-chip-name" title={selectedNote.title}>{selectedNote.title}</span>
+                    <button
+                      type="button"
+                      disabled={opening}
+                      aria-label="Lepas catatan"
+                      onClick={() => setNoteId("")}
+                    >
+                      <X size={13} />
+                    </button>
+                  </span>
+                )}
+                {preparingFile && <span className="dv2-study-chip is-loading" role="status">Menyiapkan lampiran…</span>}
               </div>
             )}
-            {preparingFile && <p className="dv2-study-attach-loading" role="status">Menyiapkan lampiran…</p>}
+
             <textarea
               ref={input}
               value={goal}
@@ -230,79 +261,114 @@ export default function StudyMode({ active }: { active: boolean }) {
                   if (canSubmit) void submitGoal();
                 }
               }}
-              rows={3}
+              rows={2}
               maxLength={2000}
               aria-label="Tujuan belajar"
               placeholder={
                 attachment
-                  ? "Tulis pertanyaan tentang lampiran ini (atau langsung kirim)…"
+                  ? "Tanyakan sesuatu tentang lampiran ini, atau langsung kirim…"
                   : studyFocus === "solve"
-                    ? "Tempel soal atau lampirkan foto/PDF soal untuk dibedah & diverifikasi…"
+                    ? "Tempel soal atau lampirkan foto/PDF untuk dibedah & diverifikasi…"
                     : studyFocus === "research"
-                      ? "Tulis topik riset, tempel tautan YouTube, atau unggah paper/PDF…"
-                      : "Tulis tujuan belajar, tempel tautan YouTube, atau lampirkan foto/PDF/video…"
+                      ? "Tulis topik riset, tempel tautan YouTube, atau unggah paper…"
+                      : "Tulis tujuan belajar, tempel tautan YouTube, atau lampirkan materi…"
               }
             />
+
             <div className="dv2-study-composer-actions">
-              <div className="dv2-study-attach-buttons" role="group" aria-label="Lampirkan materi ke Mode Belajar">
+              <div className="dv2-study-left-actions">
+                <div className="dv2-study-attach-wrap" ref={attachMenuRef}>
+                  <button
+                    type="button"
+                    className={`dv2-study-plus-btn${attachMenuOpen ? " is-open" : ""}`}
+                    aria-expanded={attachMenuOpen}
+                    aria-haspopup="menu"
+                    aria-label="Tambah lampiran atau alat belajar"
+                    title="Lampirkan file, foto, video, atau catatan"
+                    disabled={opening || preparingFile}
+                    onClick={() => setAttachMenuOpen(open => !open)}
+                  >
+                    <Plus size={18} aria-hidden="true" />
+                  </button>
+
+                  {attachMenuOpen && (
+                    <div className="dv2-study-attach-menu" role="menu" aria-label="Pilihan lampiran & alat">
+                      <button type="button" role="menuitem" onClick={() => triggerPick(STUDY_ACCEPT_FILES)}>
+                        <FileText size={16} aria-hidden="true" />
+                        <span><strong>File dokumen</strong><small>PDF, Word, PPT, Excel, teks</small></span>
+                      </button>
+                      <button type="button" role="menuitem" onClick={() => triggerPick(STUDY_ACCEPT_IMAGES)}>
+                        <ImageIcon size={16} aria-hidden="true" />
+                        <span><strong>Foto soal / catatan</strong><small>JPG, PNG, WebP untuk dibaca AI</small></span>
+                      </button>
+                      <button type="button" role="menuitem" onClick={() => triggerPick(STUDY_ACCEPT_VIDEO)}>
+                        <Film size={16} aria-hidden="true" />
+                        <span><strong>Video / Audio</strong><small>Klip pendek maks 4 MB</small></span>
+                      </button>
+                      <hr />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => { setAttachMenuOpen(false); setNotesOpen(open => !open); }}
+                      >
+                        <BookOpen size={16} aria-hidden="true" />
+                        <span><strong>{noteId ? "Ganti catatan" : "Pakai catatan tersimpan"}</strong><small>Jadikan catatanmu sebagai referensi</small></span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setAttachMenuOpen(false);
+                          setDays(0);
+                          setStudyFocus("research");
+                          setGoal("Buatkan PDF belajar yang rapi tentang ");
+                          input.current?.focus();
+                        }}
+                      >
+                        <StudyArt name="notebook" size={18} />
+                        <span><strong>Buat PDF / Word</strong><small>Susun dokumen belajar siap unduh</small></span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <button
                   type="button"
-                  disabled={opening || preparingFile}
-                  title="Lampirkan PDF, Word, PowerPoint, Excel, atau teks"
-                  aria-label="Lampirkan file dokumen"
-                  onClick={() => triggerPick(STUDY_ACCEPT_FILES)}
+                  className={`dv2-study-quiet-btn${end !== null ? " is-active" : ""}`}
+                  onClick={toggleFocus}
+                  aria-label={end === null ? "Mulai fokus 25 menit" : "Hentikan sesi fokus"}
+                  title={end === null ? "Mulai timer fokus 25 menit" : "Klik untuk menghentikan timer fokus"}
                 >
-                  <FileText size={15} aria-hidden="true" />
-                  <span>File</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={opening || preparingFile}
-                  title="Lampirkan foto soal atau catatan"
-                  aria-label="Lampirkan foto"
-                  onClick={() => triggerPick(STUDY_ACCEPT_IMAGES)}
-                >
-                  <ImageIcon size={15} aria-hidden="true" />
-                  <span>Foto</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={opening || preparingFile}
-                  title="Lampirkan video/audio pendek (atau tempel tautan YouTube di prompt)"
-                  aria-label="Lampirkan video"
-                  onClick={() => triggerPick(STUDY_ACCEPT_VIDEO)}
-                >
-                  <Film size={15} aria-hidden="true" />
-                  <span>Video</span>
+                  <Timer size={15} aria-hidden="true" />
+                  <span>{end === null ? "Fokus" : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}</span>
                 </button>
               </div>
-              <StudyTarget value={days} onChange={setDays} disabled={opening} />
-              <button
-                className="dv2-study-send"
-                type="submit"
-                aria-label="Mulai percakapan belajar"
-                title="Mulai percakapan belajar"
-                disabled={!canSubmit}
-              >
-                <ArrowUp size={20} aria-hidden="true" />
-              </button>
+
+              <div className="dv2-study-right-actions">
+                <StudyTarget value={days} onChange={setDays} disabled={opening} />
+                <button
+                  className="dv2-study-send"
+                  type="submit"
+                  aria-label="Mulai percakapan belajar"
+                  title="Mulai percakapan belajar"
+                  disabled={!canSubmit}
+                >
+                  <ArrowUp size={18} aria-hidden="true" />
+                </button>
+              </div>
             </div>
           </div>
-          <div className="dv2-study-tools">
-            <button type="button" aria-expanded={notesOpen} aria-label={noteId ? "Ganti catatan" : "Pakai catatan"} aria-controls="dv2-study-notes" onClick={() => setNotesOpen(open => !open)}><BookOpen size={16} aria-hidden="true" />{noteId ? "Catatan dipilih" : "Pakai catatan"}</button>
-            <button type="button" onClick={() => triggerPick(STUDY_ACCEPT_ALL)}><Paperclip size={15} aria-hidden="true" />Unggah File / Foto / Video</button>
-            <button type="button" onClick={() => { setDays(0); setStudyFocus("research"); setGoal("Buatkan PDF belajar yang rapi. Tanyakan dulu topik yang ingin kubahas."); input.current?.focus(); }}><StudyArt name="notebook" size={19} />Buat PDF / Word</button>
-            <button type="button" onClick={toggleFocus} aria-label={end === null ? "Mulai fokus 25 menit" : "Hentikan sesi fokus"}><Timer size={16} aria-hidden="true" />{end === null ? "Fokus 25 mnt" : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}</button>
-          </div>
+
           <div className="dv2-study-notes" id="dv2-study-notes" hidden={!notesOpen}>
-            <label>Catatan untuk percakapan
-              <span className="dv2-study-select"><select value={noteId} onChange={event => setNoteId(event.target.value)} disabled={loading}>
-                <option value="">{loading ? "Memuat catatan..." : "Tanpa catatan"}</option>
+            <label>Pilih catatan sebagai konteks
+              <span className="dv2-study-select"><select value={noteId} onChange={event => { setNoteId(event.target.value); if (event.target.value) setNotesOpen(false); }} disabled={loading}>
+                <option value="">{loading ? "Memuat catatan…" : "Tanpa catatan"}</option>
                 {notes.map(note => <option key={note.id} value={note.id}>{note.title}</option>)}
               </select><ChevronDown size={16} aria-hidden="true" /></span>
             </label>
             {noteError && <p role="alert">{noteError} <button type="button" onClick={refresh}>Muat ulang</button></p>}
           </div>
+
           <AiDisclaimer />
         </form>
 
@@ -318,11 +384,12 @@ export default function StudyMode({ active }: { active: boolean }) {
         {error && <p role="alert" className="dv2-error">{error} <Link href="/dashboard-v2/misi">Buka Misi</Link></p>}
         {opening && <p className="flow-description" role="status">Membuka percakapan belajar…</p>}
         {seconds === 0 && <p role="status" className="dv2-study-finished">Sesi fokus selesai. Istirahat sebentar sebelum lanjut.</p>}
+
         <section className="dv2-study-examples" aria-labelledby="dv2-study-examples-title">
           <h2 id="dv2-study-examples-title">Coba cara belajar ini</h2>
           <div className="dv2-study-example-grid">
             {examples.map(example => {
-              const label = <><StudyArt name={example.art} size={34} /><span><strong>{example.title}</strong><small>{example.body}</small></span></>;
+              const label = <><StudyArt name={example.art} size={32} /><span><strong>{example.title}</strong><small>{example.body}</small></span></>;
               return <button key={example.title} type="button" onClick={() => { setGoal(example.prompt); setStudyFocus(example.focus); setDays(example.title.includes("7 hari") ? 7 : 0); setError(""); input.current?.focus(); }}>{label}</button>;
             })}
           </div>
