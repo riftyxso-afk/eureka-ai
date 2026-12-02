@@ -175,6 +175,13 @@ function cacheSession(userId: string, name: string, email: string) {
   setUserId(userId);
   setUserName(name);
   identifyAnalyticsUser(userId);
+  if (typeof window !== "undefined") {
+    try {
+      window.dispatchEvent(new Event("eureka-premium-updated"));
+    } catch {
+      // abaikan
+    }
+  }
 }
 
 /** Buat akun via Supabase Auth. */

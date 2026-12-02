@@ -5,6 +5,7 @@ import { db } from "@/lib/supabase/admin";
 import { verifyTurnstileToken } from "@/lib/captcha";
 import { checkRateLimit, ensureRateLimitPrune, getClientIp } from "@/lib/rateLimit";
 import { applyReferral } from "@/lib/referral";
+import { ensureWelcomeProTrial } from "@/lib/premium";
 
 const CODE_TTL_SECONDS = 5 * 60;
 const MIN_INTERVAL_SECONDS = 60;
@@ -417,6 +418,9 @@ async function handleVerify(email: string, code: string, name: string, ref = "")
   const displayName =
     String(user.user_metadata?.name ?? "").trim() || name || email.split("@")[0];
 
+  // Pastikan akun baru langsung terisi free paket Pro 28 hari di public.users (idempoten).
+  const welcomeProUntil = await ensureWelcomeProTrial(user.id, user.created_at).catch(() => null);
+
   if (isNewUser && ref) {
     try {
       await applyReferral(user.id, email, ref);
@@ -443,6 +447,7 @@ async function handleVerify(email: string, code: string, name: string, ref = "")
   return NextResponse.json({
     ok: true,
     tokenHash,
+    welcomeProUntil,
     user: {
       id: user.id,
       email: user.email,

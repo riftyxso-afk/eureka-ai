@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { getPremiumStatus } from "@/lib/premium";
+import { ensureWelcomeProTrial, getPremiumStatus } from "@/lib/premium";
 import { requireAuth } from "@/lib/assistant/auth";
 
 export const runtime = "nodejs";
@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    await ensureWelcomeProTrial(auth.userId, auth.createdAt).catch(() => null);
     const status = await getPremiumStatus(auth.userId);
     return NextResponse.json({ ...status, userId: auth.userId }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (e) {

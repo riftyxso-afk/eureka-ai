@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/supabase/admin";
 import { buildProfileMarkdown } from "@/lib/profile";
 import { requireAuth } from "@/lib/assistant/auth";
+import { ensureWelcomeProTrial } from "@/lib/premium";
 import type { OnboardingAnalysis } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -14,6 +15,9 @@ interface ProfileRow {
   username: string | null;
   user_number: number | null;
   onboarding_completed: boolean;
+  is_premium?: boolean | null;
+  premium_tier?: string | null;
+  premium_until?: string | null;
   profile_data: Record<string, unknown> | null;
   profile_md: string | null;
 }
@@ -30,7 +34,7 @@ async function loadProfile(userId: string): Promise<ProfileRow | null> {
   const { data, error } = await db()
     .from("users")
     .select(
-      "id, name, email, username, user_number, onboarding_completed, profile_data, profile_md"
+      "id, name, email, username, user_number, onboarding_completed, is_premium, premium_tier, premium_until, profile_data, profile_md"
     )
     .eq("id", userId)
     .maybeSingle();
@@ -40,6 +44,11 @@ async function loadProfile(userId: string): Promise<ProfileRow | null> {
 
 function toPayload(row: ProfileRow) {
   const profileData = (row.profile_data ?? {}) as Record<string, unknown>;
+  const untilMs = row.premium_until ? Date.parse(row.premium_until) : 0;
+  const activePro = row.is_premium === true && (!row.premium_until || (Number.isFinite(untilMs) && untilMs > Date.now()));
+  const computedPlan = activePro
+    ? (row.premium_tier === "trial" ? "trial" : "pro")
+    : (typeof profileData.plan === "string" ? profileData.plan : "free");
   return {
     id: row.id,
     name: row.name ?? "",
@@ -47,7 +56,10 @@ function toPayload(row: ProfileRow) {
     username: row.username ?? "",
     userNumber: row.user_number,
     onboardingCompleted: row.onboarding_completed,
-    plan: typeof profileData.plan === "string" ? profileData.plan : "free",
+    plan: computedPlan,
+    isPremium: activePro,
+    premiumTier: row.premium_tier ?? null,
+    premiumUntil: row.premium_until ?? null,
     profileData,
     profileMd: row.profile_md ?? "",
   };
@@ -85,6 +97,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    await ensureWelcomeProTrial(userId, auth.createdAt).catch(() => null);
     const row = await loadProfile(userId);
     if (!row) {
       return NextResponse.json({ error: "Profil tidak ditemukan." }, { status: 404 });
@@ -223,7 +236,7 @@ export async function PUT(req: NextRequest) {
           .from("users")
           .insert({ ...patch, id: userId, email: row.email })
           .select(
-            "id, name, email, username, user_number, onboarding_completed, profile_data, profile_md"
+            "id, name, email, username, user_number, onboarding_completed, is_premium, premium_tier, premium_until, profile_data, profile_md"
           )
           .single()
       : await db()
@@ -231,7 +244,7 @@ export async function PUT(req: NextRequest) {
           .update(patch)
           .eq("id", userId)
           .select(
-            "id, name, email, username, user_number, onboarding_completed, profile_data, profile_md"
+            "id, name, email, username, user_number, onboarding_completed, is_premium, premium_tier, premium_until, profile_data, profile_md"
           )
           .single();
 
@@ -266,6 +279,11 @@ export async function PUT(req: NextRequest) {
       }
     }
 
+    if (isNewRow) {
+      await ensureWelcomeProTrial(userId, auth.createdAt).catch(() => null);
+      const fresh = await loadProfile(userId);
+      if (fresh) return NextResponse.json({ user: toPayload(fresh) });
+    }
     return NextResponse.json({ user: toPayload(data as ProfileRow) });
   } catch (e) {
     const msg = "Gagal menyimpan profil.";

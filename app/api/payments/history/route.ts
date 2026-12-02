@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { db } from "@/lib/supabase/admin";
 import { authorizeAssistantUser } from "@/lib/assistant/auth";
+import { ensureWelcomeProTrial, getPremiumStatus } from "@/lib/premium";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,8 +38,9 @@ export async function GET(req: NextRequest) {
       );
     }
     const userId = auth.userId;
+    await ensureWelcomeProTrial(userId, auth.createdAt).catch(() => null);
 
-    const [userRes, historyRes, mayarRes] = await Promise.all([
+    const [userRes, historyRes, mayarRes, liveStatus] = await Promise.all([
       db()
         .from("users")
         .select(
@@ -54,6 +56,7 @@ export async function GET(req: NextRequest) {
       db().from("mayar_payment_requests")
         .select("order_id, mayar_id, amount, tier, status, paid_at, created_at")
         .eq("user_id", userId).order("created_at", { ascending: false }),
+      getPremiumStatus(userId),
     ]);
 
     if (userRes.error) throw userRes.error;
@@ -85,9 +88,10 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       plan: {
-        isPremium: Boolean(user?.is_premium === true && (!user?.premium_until || Date.parse(user.premium_until) > Date.now())),
-        tier: user?.premium_tier ?? null,
-        premiumUntil: user?.premium_until ?? null,
+        isPremium: liveStatus.isPremium,
+        tier: liveStatus.tier ?? user?.premium_tier ?? null,
+        premiumUntil: liveStatus.premiumUntil ?? user?.premium_until ?? null,
+        welcomeTrialUntil: liveStatus.welcomeTrialUntil ?? null,
         trialClaimedAt: user?.trial_claimed_at ?? null,
         lastInvoice: user?.pakasir_invoice_number ?? null,
       },

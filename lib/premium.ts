@@ -119,6 +119,72 @@ export function isDevAllAccessEnabled(): boolean {
   );
 }
 
+/**
+ * Pastikan user baru (terdaftar >= WELCOME_PRO_START dan masih dalam 28 hari)
+ * langsung terisi kolom Pro gratis (tier "trial") selama 28 hari di public.users.
+ *
+ * Aman & idempoten: hanya mengisi jika is_premium=false, trial_claimed_at IS NULL,
+ * dan premium_until IS NULL — tidak pernah menimpa langganan berbayar,
+ * memperpanjang ulang trial, atau menghidupkan kembali trial yang dibatalkan.
+ */
+export async function ensureWelcomeProTrial(
+  userId: string,
+  authCreatedAt?: string | null
+): Promise<string | null> {
+  if (!userId) return null;
+  let client;
+  try {
+    client = db();
+  } catch {
+    return null;
+  }
+
+  let createdIso = typeof authCreatedAt === "string" && authCreatedAt ? authCreatedAt : null;
+  if (!createdIso) {
+    try {
+      const { data: authData, error: authErr } = await client.auth.admin.getUserById(userId);
+      if (!authErr && authData?.user?.created_at) {
+        createdIso = authData.user.created_at;
+      }
+    } catch {
+      return null;
+    }
+  }
+  if (!createdIso) return null;
+
+  const createdMs = Date.parse(createdIso);
+  if (!Number.isFinite(createdMs)) return null;
+
+  // Toleransi clock skew kecil (<= 60 detik) antara DB auth.users dan server Node saat baru daftar.
+  const now = Date.now();
+  const effectiveNow = createdMs > now && createdMs - now <= 60_000 ? createdMs : now;
+  const welcomeUntil = getWelcomeProUntil(createdIso, effectiveNow);
+  if (!welcomeUntil) return null;
+
+  try {
+    const { error } = await client
+      .from("users")
+      .update({
+        is_premium: true,
+        premium_tier: "trial",
+        premium_until: welcomeUntil,
+        trial_claimed_at: new Date(createdMs).toISOString(),
+      })
+      .eq("id", userId)
+      .eq("is_premium", false)
+      .is("trial_claimed_at", null)
+      .is("premium_until", null);
+    if (error) {
+      console.warn("[premium] ensureWelcomeProTrial update dilewati:", error.message);
+      return null;
+    }
+    return welcomeUntil;
+  } catch (e) {
+    console.warn("[premium] ensureWelcomeProTrial gagal:", e);
+    return null;
+  }
+}
+
 /** Read the stored entitlement used by billing and payment confirmation. */
 async function readSubscriptionStatus(userId: string, includeWelcomeTrial: boolean): Promise<PremiumStatus> {
   let client;
@@ -130,7 +196,7 @@ async function readSubscriptionStatus(userId: string, includeWelcomeTrial: boole
 
   const { data, error } = await client
     .from("users")
-    .select("is_premium, premium_until, premium_tier, created_at")
+    .select("is_premium, premium_until, premium_tier, trial_claimed_at, created_at")
     .eq("id", userId)
     .maybeSingle();
 
@@ -142,14 +208,26 @@ async function readSubscriptionStatus(userId: string, includeWelcomeTrial: boole
     : 0;
 
   // Profile dates only skip the extra lookup for older accounts. Auth owns the actual signup timestamp.
-  const eligibleProfile = includeWelcomeTrial && getWelcomeProUntil(data.created_at, now);
+  const createdMs = Date.parse(data.created_at ?? "");
+  const effectiveNow = Number.isFinite(createdMs) && createdMs > now && createdMs - now <= 60_000 ? createdMs : now;
+  const eligibleProfile = includeWelcomeTrial && getWelcomeProUntil(data.created_at, effectiveNow);
   const activePaid = data.is_premium === true && data.premium_tier !== "trial" &&
     (!data.premium_until || untilMs > now);
   if (eligibleProfile && !activePaid) {
+    // Jika kolom DB sudah terisi trial aktif dari trigger/ensureWelcomeProTrial, langsung gunakan tanpa extra lookup auth.
+    if (data.is_premium === true && data.premium_tier === "trial" && Number.isFinite(untilMs) && untilMs > now) {
+      const persistedUntil = new Date(untilMs).toISOString();
+      return { isPremium: true, tier: "trial", premiumUntil: persistedUntil, welcomeTrialUntil: persistedUntil };
+    }
     const { data: auth, error: authError } = await client.auth.admin.getUserById(userId);
     if (authError) throw authError;
-    const welcomeTrialUntil = getWelcomeProUntil(auth.user?.created_at, now);
+    const authCreatedMs = Date.parse(auth.user?.created_at ?? "");
+    const authNow = Number.isFinite(authCreatedMs) && authCreatedMs > now && authCreatedMs - now <= 60_000 ? authCreatedMs : now;
+    const welcomeTrialUntil = getWelcomeProUntil(auth.user?.created_at, authNow);
     if (welcomeTrialUntil) {
+      if (data.is_premium !== true && !data.trial_claimed_at && !data.premium_until) {
+        void ensureWelcomeProTrial(userId, auth.user?.created_at);
+      }
       return { isPremium: true, tier: "trial", premiumUntil: welcomeTrialUntil, welcomeTrialUntil };
     }
   }

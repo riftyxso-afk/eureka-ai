@@ -25,7 +25,7 @@ export function PlanBadge({ size = "sm", className = "" }: PlanBadgeProps) {
   let variant: "free" | "trial" | "pro" = "free";
   if (isPremium) {
     if (tier === "trial") {
-      label = "Trial";
+      label = "Pro Trial";
       variant = "trial";
     } else {
       label = "Pro";
@@ -49,7 +49,7 @@ export function PlanBadge({ size = "sm", className = "" }: PlanBadgeProps) {
     <span
       className={`inline-flex items-center rounded-clay-full border-2 font-extrabold leading-none ${sizeCls} ${styleMap[variant]} ${className}`}
     >
-      {variant === "pro" && (
+      {(variant === "pro" || variant === "trial") && (
         <Crown
           size={size === "md" ? 14 : 11}
           className="shrink-0"

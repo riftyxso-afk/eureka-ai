@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { getUserIdFromAuth } from "@/lib/assistant/auth";
+import { requireAuth } from "@/lib/assistant/auth";
+import { ensureWelcomeProTrial } from "@/lib/premium";
 import { db } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -38,13 +39,15 @@ export async function POST(req: NextRequest) {
     }
 
     // Verifikasi sesi: token wajib valid & email harus milik user itu.
-    const userId = await getUserIdFromAuth(req.headers.get("authorization"));
+    const auth = await requireAuth(req.headers.get("authorization"));
+    const userId = auth.userId;
     if (!userId) {
       return NextResponse.json(
-        { error: "Autentikasi diperlukan." },
-        { status: 401 }
+        { error: auth.error ?? "Autentikasi diperlukan." },
+        { status: auth.status ?? 401 }
       );
     }
+    await ensureWelcomeProTrial(userId, auth.createdAt).catch(() => null);
     const { data: user, error } = await db()
       .from("users")
       .select("email, name")
