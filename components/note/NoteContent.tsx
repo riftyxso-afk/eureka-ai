@@ -8,7 +8,7 @@ import {
 } from "@/lib/parseNoteContent";
 import type { HighlightEntry } from "@/lib/highlights-store";
 import { NoteFlow } from "@/components/note/NoteFlow";
-import { ParsedContent } from "@/components/note/ParsedContent";
+import { ParsedContent, type RenderHighlight } from "@/components/note/ParsedContent";
 
 interface Chapter {
   id: number;
@@ -21,7 +21,7 @@ interface Chapter {
 interface NoteContentProps {
   chapter: Chapter;
   onOpenNotepad: (chapter: Chapter) => void;
-  highlights?: HighlightEntry[];
+  highlights?: RenderHighlight[];
   /** Saat true, isi bab disembunyikan dan hanya pratinjau singkat yang tampil. */
   collapsed?: boolean;
   /** Dipanggil saat header/pratinjau diklik untuk memperluas/meringkas bab. */
@@ -59,7 +59,7 @@ export const NoteContent = forwardRef<HTMLDivElement, NoteContentProps>(
     return (
       <div
         ref={ref}
-        id={`chapter-${chapter.id}`}
+        data-chapter-id={chapter.id}
         className="note-chapter-card scroll-mt-28 min-w-0 max-w-full overflow-hidden rounded-clay bg-clay-cream p-5 sm:p-6"
       >
         <div className="note-chapter-heading mb-4 pb-3">

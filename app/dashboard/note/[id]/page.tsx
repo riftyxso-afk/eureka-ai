@@ -386,23 +386,25 @@ export default function NoteDetailPage() {
       .then((d) => {
         if (!d) return;
         const next: HighlightEntry[] = d.highlights ?? [];
-        const prevKeys = new Set(
-          highlights.map((h) => flashKey(h.chapterId, h.text))
-        );
-        for (const h of next) {
-          if (!prevKeys.has(flashKey(h.chapterId, h.text))) {
-            flashHighlight(h.chapterId, h.text);
+        setHighlights((prev) => {
+          const prevKeys = new Set(
+            prev.map((h) => flashKey(h.chapterId, h.text))
+          );
+          for (const h of next) {
+            if (!prevKeys.has(flashKey(h.chapterId, h.text))) {
+              flashHighlight(h.chapterId, h.text);
+            }
           }
-        }
-        setHighlights(next);
+          return next;
+        });
       })
       .catch(() => {});
   };
 
   const flashKey = (chapterId: number, text: string) =>
-    `${chapterId}::${text.toLowerCase()}`;
+    `${chapterId}::${text.replace(/\s+/g, " ").trim().toLowerCase()}`;
 
-  /** Tandai teks yang baru distabilo dengan shimmer, lalu hilang setelah 1,4 dtk. */
+  /** Tandai teks yang baru distabilo dengan animasi sweep, lalu hilang setelah 1,4 dtk. */
   const flashHighlight = (chapterId: number, text: string) => {
     const key = flashKey(chapterId, text);
     setAnimKeys((prev) => new Set(prev).add(key));
@@ -417,14 +419,16 @@ export default function NoteDetailPage() {
 
   /**
    * Stabilo AI — baca SSE stream dari route generate. Setiap event "highlight"
-   * langsung ditambahkan ke state (tampil realtime di poin/teks dengan shimmer),
-   * dan status progres tampil di bilah kecil dekat tombol.
+   * langsung ditambahkan ke state (tampil realtime dengan animasi sweep),
+   * lalu sinkronkan ID asli dari Supabase saat selesai agar bisa dihapus.
    */
   const generateAiHighlights = async () => {
     setAiHighlighting(true);
     setAiHighlightStatus(l.preparingAi);
     let received = 0;
+    let clearedOldAi = false;
     try {
+      const { readSseData } = await import("@/lib/assistant/sse");
       const res = await apiFetch(`/api/notes/${params.id}/highlights/generate`, {
         method: "POST",
       });
@@ -432,71 +436,59 @@ export default function NoteDetailPage() {
         const data = await res.json().catch(() => null);
         throw new Error(data?.error ?? l.aiHighlightFailed);
       }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const blocks = buffer.split(/\r?\n\r?\n/);
-        buffer = blocks.pop() ?? "";
-        for (const block of blocks) {
-          const line = block
-            .split(/\r?\n/)
-            .find((l) => l.startsWith("data: "));
-          if (!line) continue;
-          let ev: {
-            type?: string;
-            message?: string;
-            chapterId?: number;
-            text?: string;
-            color?: string;
-            count?: number;
-            error?: string;
-          };
-          try {
-            ev = JSON.parse(line.slice(6));
-          } catch {
-            continue;
+      for await (const rawData of readSseData(res.body)) {
+        let ev: {
+          type?: string;
+          message?: string;
+          chapterId?: number;
+          text?: string;
+          color?: string;
+          count?: number;
+          error?: string;
+        };
+        try {
+          ev = JSON.parse(rawData);
+        } catch {
+          continue;
+        }
+        if (ev.type === "status") {
+          setAiHighlightStatus(ev.message ?? "");
+          if (ev.chapterId != null) {
+            scrollToChapter(ev.chapterId);
           }
-          if (ev.type === "status") {
-            setAiHighlightStatus(ev.message ?? "");
-            // Otomatis buka & geser ke bab yang sedang diisi stabilo.
-            if (ev.chapterId != null) {
-              scrollToChapter(ev.chapterId);
-            }
-          } else if (ev.type === "highlight") {
-            if (ev.chapterId == null || !ev.text || !ev.color) continue;
-            received++;
-            const highlightId = `ai-${received}-${Date.now()}`;
-            flashHighlight(ev.chapterId, ev.text);
-            setHighlights((prev) => {
-              const dup = prev.some(
-                (h) =>
-                  h.chapterId === ev.chapterId &&
-                  h.text.toLowerCase() === ev.text!.toLowerCase()
-              );
-              if (dup) return prev;
-              return [
-                ...prev,
-                {
-                  id: highlightId,
-                  noteId: params.id,
-                  chapterId: ev.chapterId!,
-                  text: ev.text!,
-                  color: ev.color as HighlightEntry["color"],
-                  userId: "ai",
-                  createdAt: new Date().toISOString(),
-                },
-              ];
-            });
-          } else if (ev.type === "error") {
-            throw new Error(ev.error ?? l.aiHighlightFailed);
-          } else if (ev.type === "done") {
-            received = ev.count ?? received;
-          }
+        } else if (ev.type === "highlight") {
+          if (ev.chapterId == null || !ev.text || !ev.color) continue;
+          received++;
+          const highlightId = `ai-${received}-${Date.now()}`;
+          flashHighlight(ev.chapterId, ev.text);
+          const shouldClearOld = !clearedOldAi;
+          clearedOldAi = true;
+          setHighlights((prev) => {
+            const base = shouldClearOld ? prev.filter((h) => h.userId !== "ai") : prev;
+            const dup = base.some(
+              (h) =>
+                h.chapterId === ev.chapterId &&
+                h.text.replace(/\s+/g, " ").trim().toLowerCase() ===
+                  ev.text!.replace(/\s+/g, " ").trim().toLowerCase()
+            );
+            if (dup) return base;
+            return [
+              ...base,
+              {
+                id: highlightId,
+                noteId: params.id,
+                chapterId: ev.chapterId!,
+                text: ev.text!,
+                color: ev.color as HighlightEntry["color"],
+                userId: "ai",
+                createdAt: new Date().toISOString(),
+              },
+            ];
+          });
+        } else if (ev.type === "error") {
+          throw new Error(ev.error ?? l.aiHighlightFailed);
+        } else if (ev.type === "done") {
+          received = ev.count ?? received;
         }
       }
       notify(
@@ -513,7 +505,7 @@ export default function NoteDetailPage() {
     } finally {
       setAiHighlighting(false);
       setAiHighlightStatus("");
-      // Highlight AI sudah ditambahkan realtime via SSE — tidak perlu reload.
+      if (received > 0) refreshHighlights();
     }
   };
 
@@ -992,6 +984,7 @@ export default function NoteDetailPage() {
           {/* Stabilo (highlighter) */}
           <HighlightToolbar
             noteId={data.id}
+            highlights={highlights}
             notify={notify}
             onSaved={refreshHighlights}
           />

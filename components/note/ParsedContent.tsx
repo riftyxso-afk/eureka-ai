@@ -17,9 +17,11 @@ const MindMap = lazy(() =>
   import("@/components/note/MindMap").then((m) => ({ default: m.MindMap }))
 );
 
+export type RenderHighlight = HighlightEntry & { animate?: boolean };
+
 interface ParsedContentProps {
   items: ParsedContentItem[];
-  highlights?: HighlightEntry[];
+  highlights?: RenderHighlight[];
 }
 
 /**
@@ -33,7 +35,7 @@ function TableBlock({
 }: {
   headers: string[];
   rows: string[][];
-  highlights: HighlightEntry[];
+  highlights: RenderHighlight[];
 }) {
   return (
     <ReadingTable label="Tabel catatan">

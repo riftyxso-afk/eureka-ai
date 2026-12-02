@@ -4,11 +4,19 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/react";
 import type { Mark, Node as DocumentNode } from "@tiptap/pm/model";
-import { ArrowUp, Check, ChevronLeft, ChevronRight, MessageCircleQuestion, Scissors, Smile, Sparkles, CaseSensitive, X, Square } from "lucide-react";
+import { ArrowUp, Check, ChevronLeft, ChevronRight, Eraser, MessageCircleQuestion, Scissors, Smile, Sparkles, CaseSensitive, X, Square } from "lucide-react";
 import { apiFetch } from "@/lib/apiClient";
 import { plainSelectionText, selectionReplacement } from "@/lib/selectionEdit";
+import { checkHighlightSelection, findOverlappingHighlights } from "./noteHighlights";
+import type { HighlightColor, HighlightEntry } from "@/lib/highlights-store";
 import MomoCompanion from "@/components/asisten/MomoCompanion";
 import "./editor-selection.css";
+
+const STABILO_COLORS: { key: HighlightColor; label: string; title: string; swatch: string }[] = [
+  { key: "yellow", label: "Poin penting (Kuning)", title: "Tandai poin penting (Kuning)", swatch: "#fde047" },
+  { key: "pink", label: "Definisi / istilah (Pink)", title: "Tandai definisi / istilah (Pink)", swatch: "#f472b6" },
+  { key: "blue", label: "Contoh / fakta (Biru)", title: "Tandai contoh / fakta (Biru)", swatch: "#93c5fd" },
+];
 
 type Pick = { from: number; to: number; selected: string; doc: DocumentNode };
 type Result = { text: string; explain: boolean; state: "idle" | "streaming" | "ready" | "error"; error: string };
@@ -21,7 +29,23 @@ const ACTIONS = [
   { name: "Grammar", icon: CaseSensitive, prompt: "Perbaiki tata bahasa, ejaan, dan tanda baca tanpa mengubah makna." },
 ];
 
-export default function EditorSelectionActions({ editor, noteId, disabled }: { editor: Editor | null; noteId: string; disabled: boolean }) {
+export default function EditorSelectionActions({
+  editor,
+  noteId,
+  disabled,
+  highlights = [],
+  highlightBusy = false,
+  onHighlight,
+  onRemoveHighlight,
+}: {
+  editor: Editor | null;
+  noteId: string;
+  disabled: boolean;
+  highlights?: HighlightEntry[];
+  highlightBusy?: boolean;
+  onHighlight?: (quote: string, color: HighlightColor) => Promise<void>;
+  onRemoveHighlight?: (ids: string[]) => Promise<void>;
+}) {
   const [pick, setPick] = useState<Pick | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [instruction, setInstruction] = useState("");
@@ -163,12 +187,79 @@ export default function EditorSelectionActions({ editor, noteId, disabled }: { e
     if (inserted) close(); else setResult(current => ({ ...current, error: "Pilihan ini tidak bisa diganti. Pilih satu paragraf lalu coba lagi." }));
   }
 
+  async function applyHighlight(color: HighlightColor) {
+    if (!pick || !editor || !onHighlight || disabled || busy || highlightBusy || stale) return;
+    if (!pick.doc.eq(editor.state.doc)) { setStale(true); return; }
+    const check = checkHighlightSelection(pick.doc, pick.from, pick.to);
+    if (!check.ok) {
+      setResult({ ...EMPTY, state: "error", error: check.reason });
+      return;
+    }
+    try {
+      await onHighlight(check.quote, color);
+      close(true);
+    } catch (failure) {
+      setResult({
+        ...EMPTY,
+        state: "error",
+        error: failure instanceof Error ? failure.message : "Stabilo belum berhasil disimpan.",
+      });
+    }
+  }
+
+  async function clearHighlight() {
+    if (!pick || !editor || !onRemoveHighlight || disabled || busy || highlightBusy || stale) return;
+    const matches = findOverlappingHighlights(editor.state.doc, pick.from, pick.to, highlights);
+    if (!matches.length) return;
+    try {
+      await onRemoveHighlight(matches.map((m) => m.id));
+      close(true);
+    } catch (failure) {
+      setResult({
+        ...EMPTY,
+        state: "error",
+        error: failure instanceof Error ? failure.message : "Stabilo belum berhasil dihapus.",
+      });
+    }
+  }
+
   if (!pick || !editor) return null;
   const unavailable = disabled || busy || stale || pick.selected.length > 3000 || !!(result.state === "idle" && result.error);
+  const overlappingHighlights = onRemoveHighlight
+    ? findOverlappingHighlights(editor.state.doc, pick.from, pick.to, highlights)
+    : [];
+  const stabiloDisabled = disabled || busy || highlightBusy || stale;
   return createPortal(<section ref={flyout} data-editor-selection className={`esa-flyout ${expanded ? "is-expanded" : ""} ${keyboard.current ? "is-keyboard" : ""}`} aria-label="Selection Actions" style={position}>
     <div className="esa-shell"><div ref={rail} className="esa-rail" aria-hidden="true" />
       <form ref={row} className="esa-pill" role="toolbar" aria-label="Aksi teks terpilih" onPointerDown={event => { if (!(event.target instanceof HTMLInputElement)) event.preventDefault(); }} onSubmit={event => { event.preventDefault(); void generate(instruction); }}>
         {!expanded && <div className="esa-instruction"><input ref={input} aria-label="Instruksi perubahan" placeholder="Describe edits" maxLength={500} disabled={unavailable} value={instruction} onChange={event => setInstruction(event.target.value)} />{instruction.trim() && <button type="submit" disabled={unavailable} aria-label="Kirim instruksi"><ArrowUp size={14} /></button>}</div>}
+        {onHighlight && <div className="esa-stabilo" role="group" aria-label="Warna stabilo">
+          {STABILO_COLORS.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              className="esa-swatch"
+              disabled={stabiloDisabled}
+              title={c.title}
+              aria-label={c.label}
+              onClick={() => void applyHighlight(c.key)}
+            >
+              <span style={{ backgroundColor: c.swatch }} aria-hidden="true" />
+            </button>
+          ))}
+          {overlappingHighlights.length > 0 && (
+            <button
+              type="button"
+              className="esa-swatch esa-swatch-clear"
+              disabled={stabiloDisabled}
+              title="Hapus stabilo"
+              aria-label="Hapus stabilo"
+              onClick={() => void clearHighlight()}
+            >
+              <Eraser size={13} aria-hidden="true" />
+            </button>
+          )}
+        </div>}
         {ACTIONS.slice(0, 2).map(action => <button key={action.name} type="button" disabled={unavailable} onClick={() => void generate(action.prompt, action.explain)}><action.icon size={14} />{action.name}</button>)}
         {expanded && <><button type="button" disabled={unavailable} onClick={() => void generate(ACTIONS[2].prompt)}><Scissors size={14} />Shorten</button><button type="button" disabled={unavailable} onClick={event => { toggle(false, event.detail !== 0); setInstruction("Ubah nada menjadi lebih ramah dan formal."); requestAnimationFrame(() => input.current?.focus()); }}><Smile size={14} />Tone</button><button type="button" disabled={unavailable} onClick={() => void generate(ACTIONS[3].prompt)}><CaseSensitive size={15} />Grammar</button></>}
         <button type="button" className="esa-more" aria-expanded={expanded} aria-label={expanded ? "Kembali ke instruksi" : "Tampilkan aksi lainnya"} onClick={event => toggle(!expanded, event.detail !== 0)}>{expanded ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}</button>

@@ -5,11 +5,9 @@ import { VoiceRing } from "voice-ring";
 import { ChevronDown, Headphones, Music2, Pause, Play } from "lucide-react";
 import MomoCompanion from "@/components/asisten/MomoCompanion";
 import { apiFetch } from "@/lib/apiClient";
-import { STORY_VOICES } from "@/lib/storyVoices";
+import { GEMINI_STORY_VOICES, type StoryVoiceGender } from "@/lib/storyVoices";
 import { activeStoryCue, type StoryCue } from "@/lib/storySubtitles";
 import "./story-player.css";
-
-type VoiceOption = { id: string; name: string; description: string; previewUrl: string | null };
 
 export default function StoryPlayer({ noteId, noteTitle }: { noteId: string; noteTitle: string }) {
   const [story, setStory] = useState("");
@@ -22,17 +20,12 @@ export default function StoryPlayer({ noteId, noteTitle }: { noteId: string; not
   const [duration, setDuration] = useState(0);
   const [cues, setCues] = useState<StoryCue[]>([]);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [voiceId, setVoiceId] = useState<string>(STORY_VOICES[0].id);
-  const [voices, setVoices] = useState<VoiceOption[] | null>(null);
+  const [gender, setGender] = useState<StoryVoiceGender>("female");
+  const [voiceId, setVoiceId] = useState<string>(GEMINI_STORY_VOICES[0].id);
   const [voiceOpen, setVoiceOpen] = useState(false);
-  const [voiceLoading, setVoiceLoading] = useState(false);
-  const [voiceError, setVoiceError] = useState("");
-  const [previewId, setPreviewId] = useState("");
   const controller = useRef<AbortController | null>(null);
   const objectUrl = useRef("");
   const locked = useRef(false);
-  const voiceRequest = useRef<AbortController | null>(null);
-  const previewRef = useRef<HTMLAudioElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const contextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -51,8 +44,6 @@ export default function StoryPlayer({ noteId, noteTitle }: { noteId: string; not
   function beginPlayback() {
     const audio = audioRef.current;
     if (!audio) return;
-    previewRef.current?.pause();
-    setPreviewId("");
     try {
       if (!contextRef.current) {
         const context = new AudioContext();
@@ -74,8 +65,6 @@ export default function StoryPlayer({ noteId, noteTitle }: { noteId: string; not
 
   useEffect(() => () => {
     controller.current?.abort();
-    voiceRequest.current?.abort();
-    previewRef.current?.pause();
     void contextRef.current?.close();
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
   }, []);
@@ -99,7 +88,12 @@ export default function StoryPlayer({ noteId, noteTitle }: { noteId: string; not
     try {
       let narration = story;
       if (!narration) {
-        const response = await apiFetch(`/api/notes/${encodeURIComponent(noteId)}/story`, { method: "POST", signal: request.signal });
+        const response = await apiFetch(`/api/notes/${encodeURIComponent(noteId)}/story`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ gender, voiceId }),
+          signal: request.signal,
+        });
         const result = await response.json();
         if (!response.ok || typeof result.story !== "string" || !result.story.trim()) throw new Error(result.error || "Cerita belum bisa disiapkan.");
         narration = result.story;
@@ -107,7 +101,7 @@ export default function StoryPlayer({ noteId, noteTitle }: { noteId: string; not
       }
       setStage("voicing");
       const audio = await apiFetch(`/api/notes/${encodeURIComponent(noteId)}/story/audio`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: narration, voiceId, subtitles: true }), signal: request.signal,
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: narration, gender, voiceId, subtitles: true }), signal: request.signal,
       });
       if (!audio.ok) {
         const result = await audio.json().catch(() => null);
@@ -116,7 +110,8 @@ export default function StoryPlayer({ noteId, noteTitle }: { noteId: string; not
       const result = await audio.json();
       if (typeof result.audio !== "string" || !Array.isArray(result.cues)) throw new Error("Audio belum bisa disiapkan.");
       const bytes = Uint8Array.from(atob(result.audio), character => character.charCodeAt(0));
-      const blob = new Blob([bytes], { type: "audio/mpeg" });
+      const mimeType = typeof result.mimeType === "string" ? result.mimeType : "audio/wav";
+      const blob = new Blob([bytes], { type: mimeType });
       if (!blob.size) throw new Error("Audio kosong. Silakan coba lagi.");
       if (request.signal.aborted) return;
       if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
@@ -138,38 +133,19 @@ export default function StoryPlayer({ noteId, noteTitle }: { noteId: string; not
     try { if (audio.paused) await audio.play(); else audio.pause(); }
     catch { setError("Audio belum bisa diputar. Silakan coba lagi."); }
   };
-  const openVoices = async () => {
-    if (voiceOpen) { setVoiceOpen(false); previewRef.current?.pause(); setPreviewId(""); return; }
-    setVoiceOpen(true);
-    if (voices || voiceLoading) return;
-    setVoiceLoading(true); setVoiceError("");
-    const request = new AbortController(); voiceRequest.current = request;
-    try {
-      const response = await apiFetch("/api/voices", { signal: request.signal });
-      const data = await response.json();
-      if (!response.ok || !Array.isArray(data.voices) || !data.voices.length) throw new Error(data.error || "Pilihan suara belum tersedia.");
-      if (!request.signal.aborted) setVoices(data.voices);
-    } catch (failure) { if (!request.signal.aborted) setVoiceError(failure instanceof Error ? failure.message : "Pilihan suara belum bisa dimuat."); }
-    finally { if (!request.signal.aborted) setVoiceLoading(false); }
-  };
   const chooseVoice = (id: string) => {
     if (id === voiceId) return;
-    previewRef.current?.pause(); setPreviewId("");
+    const found = GEMINI_STORY_VOICES.find((v) => v.id === id);
+    if (found) setGender(found.gender);
     audioRef.current?.pause();
     void contextRef.current?.close(); contextRef.current = null; analyserRef.current = null; samplesRef.current = null;
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     objectUrl.current = ""; setAudioUrl(""); setCues([]); setPlaying(false); setTime(0); setDuration(0); setError(""); setVoiceId(id);
   };
-  const preview = async (voice: VoiceOption) => {
-    const audio = previewRef.current;
-    if (!audio || !voice.previewUrl) return;
-    if (previewId === voice.id && !audio.paused) { audio.pause(); setPreviewId(""); return; }
-    audioRef.current?.pause(); audio.src = voice.previewUrl;
-    try { await audio.play(); setPreviewId(voice.id); } catch { setPreviewId(""); setVoiceError("Contoh suara belum bisa diputar."); }
-  };
+  const selectedVoice = GEMINI_STORY_VOICES.find((voice) => voice.id === voiceId) ?? GEMINI_STORY_VOICES[0];
 
-  return <section className="story-player" aria-label="Cerita suara Momo">
-    <div className="story-player-header"><span className="story-player-icon"><Headphones size={19} aria-hidden="true" /></span><div><p className="story-player-label">CERITA SUARA</p><h2>Dengarkan bersama Momo</h2><p>Catatanmu, diceritakan dengan cara yang lebih santai.</p></div></div>
+  return <section className="story-player" aria-label="Cerita suara podcast">
+    <div className="story-player-header"><span className="story-player-icon"><Headphones size={19} aria-hidden="true" /></span><div><p className="story-player-label">CERITA PODCAST GEMINI</p><h2>Ceritakan catatan ini</h2><p>Dengarkan catatanmu dalam format podcast santai dengan suara Perempuan atau Laki-laki.</p></div></div>
     <div className="story-player-stage">
       <div className="story-player-visual" aria-hidden="true">
         <VoiceRing size={176} state={loading ? "processing" : playing ? "speaking" : "idle"} level={level} emotion="calm" theme="light" paused={reducedMotion} />
@@ -177,18 +153,17 @@ export default function StoryPlayer({ noteId, noteTitle }: { noteId: string; not
         {loading && <><Music2 className="story-dream story-dream-one" size={16} /><Music2 className="story-dream story-dream-two" size={13} /><Music2 className="story-dream story-dream-three" size={15} /></>}
       </div>
       <div className="story-player-copy">
-        <span className="story-player-status"><span />{loading ? "MOMO SEDANG MENYIAPKAN" : playing ? "SEDANG DIPUTAR" : audioUrl ? "SIAP DIDENGARKAN" : "SIAP BERCERITA"}</span>
-        <h3>{loading ? (stage === "writing" ? "Momo sedang merangkai cerita" : "Momo sedang menyiapkan suara") : audioUrl ? noteTitle : "Belajar lewat cerita"}</h3>
-        {audioUrl ? <div className="story-caption" aria-label="Subtitle cerita"><span>SUBTITLE</span><p>{cues.length ? activeStoryCue(cues, time)?.text ?? "Tekan putar untuk mendengarkan cerita." : "Subtitle tidak tersedia untuk audio ini."}</p></div> : <p>{loading ? (stage === "writing" ? "Membaca catatan dan menyusun penjelasan…" : "Mengubah cerita menjadi suara Momo…") : "Hai, aku Momo! Aku akan membantu menjelaskan catatan ini lewat cerita."}</p>}
-        {!audioUrl && <button type="button" className="story-primary" disabled={loading} onClick={() => void prepare()}>{loading ? <><Music2 size={16} /> Sedang disiapkan</> : <><Play size={16} fill="currentColor" /> {story ? "Buat audio dengan suara ini" : "Siapkan cerita"}</>}</button>}
-        {loading && <p className="story-live" role="status" aria-live="polite">{stage === "writing" ? "Menyusun narasi dari catatan…" : "Membuat audio cerita…"}</p>}
+        <span className="story-player-status"><span />{loading ? "SEDANG MENYIAPKAN" : playing ? "SEDANG DIPUTAR" : audioUrl ? "SIAP DIDENGARKAN" : "SIAP BERCERITA"}</span>
+        <h3>{loading ? (stage === "writing" ? "Menyusun naskah podcast" : `Merekam suara ${selectedVoice.name}`) : audioUrl ? noteTitle : "Belajar lewat cerita podcast"}</h3>
+        {audioUrl ? <div className="story-caption" aria-label="Subtitle cerita"><span>SUBTITLE</span><p>{cues.length ? activeStoryCue(cues, time)?.text ?? "Tekan putar untuk mendengarkan cerita." : "Subtitle tidak tersedia untuk audio ini."}</p></div> : <p>{loading ? (stage === "writing" ? "Membaca catatan dan menyusun narasi santai…" : "Menghasilkan audio podcast dengan Gemini…") : `Pilih suara Perempuan atau Laki-laki, lalu dengarkan rangkuman catatan ini bersama ${selectedVoice.name}.`}</p>}
+        {!audioUrl && <button type="button" className="story-primary" disabled={loading} onClick={() => void prepare()}>{loading ? <><Music2 size={16} /> Sedang disiapkan</> : <><Play size={16} fill="currentColor" /> {story ? `Buat audio (${selectedVoice.name})` : "Ceritakan catatan ini"}</>}</button>}
+        {loading && <p className="story-live" role="status" aria-live="polite">{stage === "writing" ? "Menyusun narasi dari catatan…" : "Membuat audio podcast Gemini…"}</p>}
       </div>
     </div>
     <div className="story-voices">
-      <button type="button" className="story-voice-toggle" disabled={loading} aria-expanded={voiceOpen} onClick={() => void openVoices()}><span><Headphones size={16} /> Suara: <strong>{STORY_VOICES.find(voice => voice.id === voiceId)?.name ?? "Bella"}</strong></span><span>Ganti suara <ChevronDown size={15} /></span></button>
-      {voiceOpen && <div className="story-voice-panel"><p>Semua suara mendukung narasi Bahasa Indonesia. Contoh bawaan ElevenLabs berbahasa Inggris.</p>{voiceLoading && <p role="status">Memuat pilihan suara…</p>}{voiceError && <p role="alert" className="story-error">{voiceError} <button type="button" onClick={() => { setVoiceOpen(false); setVoiceError(""); }}>Tutup dan coba lagi</button></p>}
-        {voices && <div role="radiogroup" aria-label="Pilih suara Momo" className="story-voice-list">{voices.map(voice => <div className="story-voice-row" key={voice.id}><label><input type="radio" name="story-voice" checked={voiceId === voice.id} onChange={() => chooseVoice(voice.id)} /><span><strong>{voice.name}</strong><small>{voice.description}</small></span></label><button type="button" disabled={!voice.previewUrl} onClick={() => void preview(voice)} aria-label={`${previewId === voice.id ? "Jeda" : "Dengarkan"} contoh suara ${voice.name}`}>{previewId === voice.id ? <Pause size={14} /> : <Play size={14} />} Contoh</button></div>)}</div>}
-        <audio ref={previewRef} preload="none" onEnded={() => setPreviewId("")} onError={() => { setPreviewId(""); setVoiceError("Contoh suara belum bisa diputar."); }} />
+      <button type="button" className="story-voice-toggle" disabled={loading} aria-expanded={voiceOpen} onClick={() => setVoiceOpen((o) => !o)}><span><Headphones size={16} /> Suara: <strong>{selectedVoice.name} ({selectedVoice.gender === "female" ? "Perempuan" : "Laki-laki"})</strong></span><span>Ganti suara <ChevronDown size={15} /></span></button>
+      {voiceOpen && <div className="story-voice-panel"><p>Pilih host podcast yang paling nyaman buat kamu (powered by Gemini Audio):</p>
+        <div role="radiogroup" aria-label="Pilih suara podcast" className="story-voice-list">{GEMINI_STORY_VOICES.map(voice => <div className="story-voice-row" key={voice.id}><label><input type="radio" name="story-voice" checked={voiceId === voice.id} onChange={() => chooseVoice(voice.id)} /><span><strong>{voice.name}</strong><small>{voice.description}</small></span></label></div>)}</div>
       </div>}
     </div>
     {audioUrl && <div className="story-controls">

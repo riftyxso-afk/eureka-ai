@@ -50,20 +50,25 @@ export async function listHighlights(
 
 /** Tambah highlight (dedupe bila teks+chapter+warna sudah ada). */
 export async function addHighlight(
-  input: Omit<HighlightEntry, "id" | "createdAt">
+  input: Omit<HighlightEntry, "id" | "createdAt">,
+  returnExisting = false
 ): Promise<HighlightEntry | null> {
   const client = db();
-  const key = input.text.trim().toLowerCase();
+  const text = input.text.trim();
 
-  const { data: dup } = await client
+  const { data: dup, error: lookupError } = await client
     .from("highlights")
-    .select("id")
+    .select("*")
+    .eq("user_id", input.userId)
     .eq("note_id", input.noteId)
     .eq("chapter_id", input.chapterId)
     .eq("color", input.color)
-    .ilike("text", key)
+    .eq("text", text)
+    .order("created_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
-  if (dup) return null;
+  if (lookupError) throw lookupError;
+  if (dup) return returnExisting ? mapRow(dup) : null;
 
   const { data, error } = await client
     .from("highlights")
@@ -97,15 +102,21 @@ export async function removeHighlight(
   return true;
 }
 
-/** Hapus semua highlight otomatis dari AI (untuk regenerasi stabilo). */
-export async function removeAiHighlights(noteId: string): Promise<number> {
+/** Hapus stabilo otomatis dari AI (seluruh catatan atau satu bab tertentu). */
+export async function removeAiHighlights(
+  noteId: string,
+  chapterId?: number
+): Promise<number> {
   const client = db();
-  const { data, error } = await client
+  let query = client
     .from("highlights")
     .delete()
     .eq("note_id", noteId)
-    .eq("user_id", "ai")
-    .select("id");
+    .eq("user_id", "ai");
+  if (chapterId != null) {
+    query = query.eq("chapter_id", chapterId);
+  }
+  const { data, error } = await query.select("id");
 
   if (error) throw error;
   return (data ?? []).length;

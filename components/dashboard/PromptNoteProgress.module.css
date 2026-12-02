@@ -1,0 +1,29 @@
+.panel { --muted: #595460; --track: #dedbe3; --accent: #7540c2; padding: clamp(14px, 3vw, 26px); color: var(--v2-ink); min-width: 0; overflow-wrap: anywhere; }
+:global(.dark) .panel { --muted: #c0bac7; --track: #48444e; --accent: #bb98ef; }
+.header { display: flex; gap: 12px; align-items: center; }
+.header img { flex: none; }
+.header div { min-width: 0; }
+.header h2 { margin: 0; font-size: 1.15rem; line-height: 1.35; font-weight: 800; }
+.topic { margin: 2px 0 0; font-size: .875rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status { margin: 22px 0 8px; }
+.line, .footer { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.line { font-size: .9375rem; }
+.line strong { color: var(--accent); font-variant-numeric: tabular-nums; }
+.status progress { display: block; margin-top: 9px; appearance: none; width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: var(--track); accent-color: var(--accent); }
+.status progress::-webkit-progress-bar { background: var(--track); }
+.status progress::-webkit-progress-value { background: var(--accent); }
+.status progress::-moz-progress-bar { background: var(--accent); }
+.details summary { display: flex; gap: 6px; align-items: center; width: fit-content; min-height: 44px; cursor: pointer; color: var(--muted); font-size: .875rem; list-style: none; }
+.details summary::-webkit-details-marker { display: none; }
+.details[open] summary svg { transform: rotate(180deg); }
+.details ol { padding: 0; margin: 0 0 16px; list-style: none; }
+.details li { display: flex; gap: 9px; align-items: baseline; padding-block: 4px; font-size: .875rem; }
+.details li svg { flex: none; color: var(--accent); }
+.details p { margin: 0; color: var(--muted); }
+.chapter { padding-inline-start: 24px; }
+.footer { margin-top: 10px; border-top: 1px solid var(--track); padding-top: 8px; align-items: center; flex-wrap: wrap; font-size: .8125rem; color: var(--muted); }
+.footer button, .footer a { min-height: 44px; display: inline-flex; align-items: center; padding-inline: 8px; color: var(--v2-ink); font-weight: 700; cursor: pointer; }
+.footer button:disabled { opacity: .55; cursor: not-allowed; }
+.footer :is(button:enabled,a):hover, .details summary:hover { text-decoration: underline; }
+.panel :is(summary,a,button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.error { margin-block: 16px; }

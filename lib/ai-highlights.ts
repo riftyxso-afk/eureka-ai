@@ -36,15 +36,26 @@ function normalize(text: string): string {
 
 /**
  * Cari potongan teks persis di dalam konten bab (case-insensitive, spasi
- * dinormalisasi). TIDAK ada fallback kata kunci — kandidat yang tidak cocok
- * persis diabaikan agar stabilo tidak muncul di kalimat lain yang mirip.
+ * dinormalisasi, toleran terhadap penanda markdown inline seperti **bold**).
+ * TIDAK ada fallback kata kunci — kandidat yang tidak cocok persis diabaikan.
  */
+function stripInlineMarkdown(text: string): string {
+  return text
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1");
+}
+
 function findExactInContent(text: string, content: string): string | null {
-  const needle = normalize(text);
-  const haystack = normalize(content);
+  const needle = normalize(stripInlineMarkdown(text));
   if (!needle) return null;
-  const idx = haystack.toLowerCase().indexOf(needle.toLowerCase());
-  if (idx >= 0) return haystack.slice(idx, idx + needle.length);
+  const plainHaystack = normalize(stripInlineMarkdown(content));
+  const plainIdx = plainHaystack.toLowerCase().indexOf(needle.toLowerCase());
+  if (plainIdx >= 0) return plainHaystack.slice(plainIdx, plainIdx + needle.length);
+  const rawHaystack = normalize(content);
+  const rawIdx = rawHaystack.toLowerCase().indexOf(needle.toLowerCase());
+  if (rawIdx >= 0) return rawHaystack.slice(rawIdx, rawIdx + needle.length);
   return null;
 }
 
@@ -65,7 +76,8 @@ function findExactInContent(text: string, content: string): string | null {
  */
 export function selectHighlights(
   candidates: HighlightCandidate[],
-  chapters: NoteChapter[]
+  chapters: NoteChapter[],
+  maxPerChapter = MAX_PER_CHAPTER
 ): ResolvedHighlight[] {
   // Langkah 1 & 2: cocokkan persis + batas panjang.
   const resolved: ResolvedHighlight[] = [];
@@ -112,7 +124,7 @@ export function selectHighlights(
       if (chosen.length >= MAX_TOTAL) break;
       const cid = chapterIds[(cursor + k) % chapterIds.length];
       const list = byChapter.get(cid) ?? [];
-      if ((countByChapter.get(cid) ?? 0) >= MAX_PER_CHAPTER) continue;
+      if ((countByChapter.get(cid) ?? 0) >= maxPerChapter) continue;
       const taken = chosenTextByChapter.get(cid) ?? [];
       // Ambil kandidat terpanjang yang belum dipilih & tidak overlap.
       let picked: ResolvedHighlight | null = null;
@@ -164,7 +176,8 @@ const BAB_PACING_MS = 600; // jeda setelah status bab (biar scroll & animasi ter
 export async function generateHighlightsForChapters(
   noteId: string,
   chapters: NoteChapter[],
-  onEvent?: (ev: AiHighlightEvent) => void
+  onEvent?: (ev: AiHighlightEvent) => void,
+  targetChapterId?: number
 ): Promise<number> {
   if (!hasAiKey()) {
     throw new Error(
@@ -172,36 +185,52 @@ export async function generateHighlightsForChapters(
     );
   }
 
-  const chapterList = chapters
+  const scopedChapters =
+    targetChapterId != null
+      ? chapters.filter((c) => c.id === targetChapterId)
+      : chapters;
+
+  const isSingleScope = targetChapterId != null;
+  const maxPerChapter = isSingleScope ? 5 : MAX_PER_CHAPTER;
+
+  const chapterList = scopedChapters
     .map((c) => {
-      const clean = normalize(c.content).slice(0, 6000);
-      return `Bab ${c.id} — ${c.title}\n${clean}`;
+      const clean = normalize(stripInlineMarkdown(c.content)).slice(0, 6000);
+      const heading = c.id === 0 ? `Bagian 0 — ${c.title}` : `Bab ${c.id} — ${c.title}`;
+      return `${heading}\n${clean}`;
     })
     .join("\n\n---\n\n")
     .slice(0, 30000);
 
   if (!chapterList.trim()) {
-    throw new Error("Catatan tidak memiliki isi bab untuk distabilo.");
+    throw new Error("Bagian catatan ini belum memiliki isi untuk ditandai.");
   }
 
-  onEvent?.({ type: "status", message: "AI sedang membaca bab-bab catatan..." });
+  onEvent?.({
+    type: "status",
+    message: isSingleScope
+      ? targetChapterId === 0
+        ? "AI sedang menandai poin penting di ringkasan..."
+        : `AI sedang menandai poin penting di bab ${targetChapterId}...`
+      : "AI sedang membaca bab-bab catatan...",
+  });
 
   const candidates = await aiChatJson<HighlightCandidate[]>(
     {
       system:
-        "Kamu adalah guru yang menandai bagian penting buku catatan dengan stabilo. Jawab HANYA dengan JSON array valid, tanpa markdown atau teks lain.",
-      user: `Berikut isi catatan belajar yang sudah dibagi menjadi bab:
+        "Kamu adalah guru yang menandai poin-poin penting buku catatan dengan stabilo. Jawab HANYA dengan JSON array valid, tanpa markdown atau teks lain.",
+      user: `Berikut isi catatan belajar:
 
 ${chapterList}
 
-Pilih bagian-bagian PENTING untuk diberi stabilo (maksimal 3 per bab, total maksimal 15):
-- "text": potongan teks yang PERSIS ada di konten — SALIN PERSIS apa adanya dari teks di atas, JANGAN parafrase, JANGAN mengubah/menambah/mengurangi kata. Boleh 1 kalimat utuh atau frasa kunci, panjang 6-120 karakter (idealnya 8-60).
-- "chapterId": nomor bab tempat teks itu berasal.
+Pilih poin-poin PENTING untuk ditandai dengan stabilo (maksimal ${maxPerChapter} per bagian${isSingleScope ? "" : ", total maksimal 15"}):
+- "text": potongan teks yang PERSIS ada di konten — SALIN PERSIS apa adanya dari teks di atas (tanpa tanda ** atau *), JANGAN parafrase, JANGAN mengubah/menambah/mengurangi kata. Boleh 1 kalimat utuh atau frasa kunci, panjang 6-120 karakter (idealnya 10-75).
+- "chapterId": angka ID bagian/bab tempat teks itu berasal (gunakan 0 untuk Bagian 0 / Ringkasan, atau nomor bab sesuai heading di atas).
 - "color": "yellow" untuk poin penting/inti, "pink" untuk definisi/istilah/kunci, "blue" untuk contoh/data/fakta.
-Prioritaskan kalimat yang berisi gagasan utama, bukan contoh bertele-tele. JANGAN menstabilo judul bab/heading.
+Prioritaskan kalimat yang berisi gagasan utama, bukan contoh bertele-tele. JANGAN menandai judul bab/heading.
 
 Output HANYA JSON array, tanpa teks lain:
-[{"chapterId": 1, "text": "potongan teks persis", "color": "yellow"}, ...]`,
+[{"chapterId": ${scopedChapters[0]?.id ?? 1}, "text": "potongan teks persis", "color": "yellow"}, ...]`,
       json: true,
       maxTokens: 9000,
       temperature: 0.2,
@@ -224,18 +253,17 @@ Output HANYA JSON array, tanpa teks lain:
         .filter(
           (c): c is HighlightCandidate =>
             Number.isInteger(c.chapterId) &&
-            c.chapterId >= 1 &&
+            c.chapterId >= 0 &&
             c.text.length > 0 &&
-            chapters.some((ch) => ch.id === c.chapterId)
+            scopedChapters.some((ch) => ch.id === c.chapterId)
         );
     }
   );
 
-  await removeAiHighlights(noteId);
-
-  // Pilih kandidat final: cocok persis, batas panjang, anti-overlap, kepadatan
-  // (lihat selectHighlights). Menyimpan teks PERSIS hasil pencocokan.
-  const chosen = selectHighlights(candidates, chapters);
+  // Jangan hapus stabilo lama jika model tidak mengembalikan kutipan yang bisa dipakai.
+  const chosen = selectHighlights(candidates, scopedChapters, maxPerChapter);
+  if (!chosen.length) return 0;
+  await removeAiHighlights(noteId, targetChapterId);
 
   // Kelompokkan per bab agar status "Menstabilo bab N..." akurat per bab.
   const byChapter = new Map<number, ResolvedHighlight[]>();
@@ -244,18 +272,21 @@ Output HANYA JSON array, tanpa teks lain:
     list.push(item);
     byChapter.set(item.chapterId, list);
   }
-  // Isi stabilo dari bab 1 → bab 2 → ... (urutan naik, bukan acak).
+  // Isi stabilo dari bab 0/1 → ... (urutan naik, bukan acak).
   const chapterIds = [...byChapter.keys()].sort((a, b) => a - b);
 
-  onEvent?.({ type: "status", message: "Menstabilo bagian penting..." });
+  onEvent?.({ type: "status", message: "Menandai poin penting..." });
 
   let saved = 0;
   for (const chapterId of chapterIds) {
     const items = byChapter.get(chapterId) ?? [];
-    const chapter = chapters.find((c) => c.id === chapterId);
+    const chapter = scopedChapters.find((c) => c.id === chapterId);
     onEvent?.({
       type: "status",
-      message: `Menstabilo bab ${chapterId}${chapter?.title ? ` — ${chapter.title}` : ""}...`,
+      message:
+        chapterId === 0
+          ? "Menandai poin penting ringkasan..."
+          : `Menandai bab ${chapterId}${chapter?.title ? ` — ${chapter.title}` : ""}...`,
       chapterId,
     });
     // Jeda singkat biar scroll ke bab terlihat dulu, lalu highlight berjalan.

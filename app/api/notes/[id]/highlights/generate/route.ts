@@ -61,16 +61,47 @@ export async function POST(
           controller.close();
           return;
         }
+        const body = (await req.json().catch(() => null)) as {
+          chapterId?: number | null;
+        } | null;
+        const requestedChapter =
+          body?.chapterId != null && Number.isInteger(Number(body.chapterId))
+            ? Number(body.chapterId)
+            : undefined;
+
         const chapters = data.note.chapters ?? [];
-        if (chapters.length === 0) {
-          send({ type: "error", error: "Catatan belum memiliki bab." });
-          controller.close();
-          return;
+        let pool = chapters;
+        if (requestedChapter === 0) {
+          const summaryText = typeof data.note.summary === "string" ? data.note.summary.trim() : "";
+          if (!summaryText) {
+            send({ type: "error", error: "Ringkasan catatan masih kosong." });
+            controller.close();
+            return;
+          }
+          pool = [{ id: 0, title: "Ringkasan catatan", content: summaryText }];
+        } else if (requestedChapter != null) {
+          const foundChapter = chapters.find((c) => c.id === requestedChapter);
+          if (!foundChapter || !foundChapter.content?.trim()) {
+            send({ type: "error", error: "Bab yang dipilih tidak ditemukan atau masih kosong." });
+            controller.close();
+            return;
+          }
+          pool = [foundChapter];
+        } else if (chapters.length === 0) {
+          const summaryText = typeof data.note.summary === "string" ? data.note.summary.trim() : "";
+          if (!summaryText) {
+            send({ type: "error", error: "Catatan belum memiliki isi untuk ditandai." });
+            controller.close();
+            return;
+          }
+          pool = [{ id: 0, title: "Ringkasan catatan", content: summaryText }];
         }
+
         const count = await generateHighlightsForChapters(
           id,
-          chapters,
-          (ev: AiHighlightEvent) => send(ev)
+          pool,
+          (ev: AiHighlightEvent) => send(ev),
+          requestedChapter
         );
         send({ type: "done", count });
       } catch (e) {

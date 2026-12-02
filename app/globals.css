@@ -76,48 +76,79 @@
     font-weight: 600;
   }
 
-  /* Stabilo (highlighter) — seperti buku yang distabilo */
-  .hl-yellow {
-    background: linear-gradient(120deg, #fde047 0%, #fde047 40%, transparent 80%);
-    padding: 0 4px;
-    border-radius: 4px;
+  /* Stabilo (highlighter) — rapi di 1 baris maupun multi-baris, kontras aman light & dark */
+  .hl-yellow,
+  .note-stabilo-yellow {
+    background-color: transparent;
+    background-image: linear-gradient(transparent 14%, rgba(253, 224, 71, 0.72) 14%, rgba(253, 224, 71, 0.72) 92%, transparent 92%);
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+    color: inherit;
+    padding: 0 3px;
+    border-radius: 3px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
   }
 
-  .hl-pink {
-    background: linear-gradient(120deg, #f472b6 0%, #f472b6 40%, transparent 80%);
-    padding: 0 4px;
-    border-radius: 4px;
+  .hl-pink,
+  .note-stabilo-pink {
+    background-color: transparent;
+    background-image: linear-gradient(transparent 14%, rgba(249, 168, 212, 0.72) 14%, rgba(249, 168, 212, 0.72) 92%, transparent 92%);
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+    color: inherit;
+    padding: 0 3px;
+    border-radius: 3px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
   }
 
-  .hl-blue {
-    background: linear-gradient(120deg, #93c5fd 0%, #93c5fd 40%, transparent 80%);
-    padding: 0 4px;
-    border-radius: 4px;
+  .hl-blue,
+  .note-stabilo-blue {
+    background-color: transparent;
+    background-image: linear-gradient(transparent 14%, rgba(147, 197, 253, 0.72) 14%, rgba(147, 197, 253, 0.72) 92%, transparent 92%);
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+    color: inherit;
+    padding: 0 3px;
+    border-radius: 3px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
   }
 
-  /* Stabilo yang baru diterapkan — animasi slide halus dari kiri ke kanan
-     (seperti stabilo digesek di atas kertas). ::after mewarisi warna stabilo
-     dan meluncur masuk dari kiri, menyingkap warna sedikit demi sedikit. */
+  .dark .hl-yellow,
+  .dark .note-stabilo-yellow {
+    background-image: linear-gradient(transparent 12%, rgba(250, 204, 21, 0.30) 12%, rgba(250, 204, 21, 0.30) 92%, transparent 92%);
+  }
+
+  .dark .hl-pink,
+  .dark .note-stabilo-pink {
+    background-image: linear-gradient(transparent 12%, rgba(244, 114, 182, 0.32) 12%, rgba(244, 114, 182, 0.32) 92%, transparent 92%);
+  }
+
+  .dark .hl-blue,
+  .dark .note-stabilo-blue {
+    background-image: linear-gradient(transparent 12%, rgba(96, 165, 250, 0.32) 12%, rgba(96, 165, 250, 0.32) 92%, transparent 92%);
+  }
+
+  /* Stabilo baru diterapkan — menyapu background dari kiri ke kanan di BELAKANG teks,
+     tanpa pseudo-element ::after yang menutupi huruf atau pecah saat teks multi-baris. */
   .hl-ai-adding {
-    position: relative;
-    overflow: hidden;
+    animation: highlight-sweep 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
-  .hl-ai-adding::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: inherit;
-    transform: translateX(-101%);
-    animation: highlight-slide 0.5s cubic-bezier(0.25, 0.8, 0.35, 1) forwards;
-  }
-
-  @keyframes highlight-slide {
+  @keyframes highlight-sweep {
     0% {
-      transform: translateX(-101%);
+      background-size: 0% 100%;
     }
     100% {
-      transform: translateX(0);
+      background-size: 100% 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hl-ai-adding {
+      animation: none;
     }
   }
 

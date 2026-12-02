@@ -3,7 +3,7 @@
  * Mendeteksi: heading (#, ##, ###), bullet (•, -, *, 1.), tabel (|), quote (>),
  * LaTeX math ($...$, $$...$$), sisanya paragraf. Toleran terhadap teks subtitle polos.
  */
-import { Fragment } from "react";
+import { cloneElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import katex from "katex";
 
 export interface TableContent {
@@ -186,28 +186,221 @@ export function parseNoteContent(rawText: string): ParsedContent[] {
   return result;
 }
 
-/** Render teks inline: **teks** → <mark> highlight, *teks* → <em>. */
+export interface InlineHighlightInput {
+  id?: string;
+  text: string;
+  color?: string;
+  animate?: boolean;
+}
+
+interface HighlightSpan {
+  start: number;
+  end: number;
+  color: string;
+  animate?: boolean;
+  id?: string;
+}
+
+/**
+ * Bangun teks ternormalisasi (spasi beruntun jadi 1 spasi) beserta peta indeks
+ * ke posisi asli, sehingga highlight tetap cocok walau spasi berbeda atau
+ * melintasi elemen inline (**tebal**, *miring*, tautan).
+ */
+function normalizeWithIndexMap(raw: string): { norm: string; map: number[] } {
+  const chars: string[] = [];
+  const map: number[] = [];
+  let inSpace = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (/\s/.test(ch)) {
+      if (!inSpace && chars.length > 0) {
+        chars.push(" ");
+        map.push(i);
+        inSpace = true;
+      }
+    } else {
+      chars.push(ch.toLowerCase());
+      map.push(i);
+      inSpace = false;
+    }
+  }
+  while (chars.length > 0 && chars[chars.length - 1] === " ") {
+    chars.pop();
+    map.pop();
+  }
+  return { norm: chars.join(""), map };
+}
+
+/** Hitung interval highlight non-tumpang-tindih (terpendek menang) pada teks polos. */
+function resolveHighlightSpans(
+  plainText: string,
+  highlights: InlineHighlightInput[]
+): HighlightSpan[] {
+  if (!plainText || highlights.length === 0) return [];
+  const { norm, map } = normalizeWithIndexMap(plainText);
+  if (!norm) return [];
+
+  const matches: (HighlightSpan & { priority: number })[] = [];
+  for (const h of highlights) {
+    if (!h.color) continue;
+    const needle = h.text.replace(/\s+/g, " ").trim().toLowerCase();
+    if (!needle) continue;
+    let idx = norm.indexOf(needle);
+    while (idx >= 0) {
+      const startOrig = map[idx];
+      const endOrig = map[idx + needle.length - 1] + 1;
+      if (startOrig != null && endOrig > startOrig) {
+        matches.push({
+          start: startOrig,
+          end: endOrig,
+          color: h.color,
+          animate: h.animate,
+          id: h.id,
+          priority: needle.length,
+        });
+      }
+      idx = norm.indexOf(needle, idx + 1);
+    }
+  }
+
+  if (matches.length === 0) return [];
+
+  const points = new Set<number>();
+  for (const m of matches) {
+    points.add(m.start);
+    points.add(m.end);
+  }
+  const sortedPoints = [...points].sort((a, b) => a - b);
+
+  const merged: HighlightSpan[] = [];
+  for (let i = 0; i < sortedPoints.length - 1; i++) {
+    const s = sortedPoints[i];
+    const e = sortedPoints[i + 1];
+    if (e <= s) continue;
+    let best: (typeof matches)[0] | null = null;
+    for (const m of matches) {
+      if (m.start <= s && m.end >= e) {
+        if (!best || m.priority < best.priority) best = m;
+      }
+    }
+    if (!best) continue;
+    const prev = merged[merged.length - 1];
+    if (
+      prev &&
+      prev.end === s &&
+      prev.color === best.color &&
+      !!prev.animate === !!best.animate &&
+      prev.id === best.id
+    ) {
+      prev.end = e;
+    } else {
+      merged.push({ start: s, end: e, color: best.color, animate: best.animate, id: best.id });
+    }
+  }
+  return merged;
+}
+
+function collectPlainText(node: ReactNode, out: string[]): void {
+  if (typeof node === "string") {
+    out.push(node);
+    return;
+  }
+  if (typeof node === "number") {
+    out.push(String(node));
+    return;
+  }
+  if (Array.isArray(node)) {
+    for (const child of node) collectPlainText(child, out);
+    return;
+  }
+  if (isValidElement(node)) {
+    const props = node.props as { children?: ReactNode; dangerouslySetInnerHTML?: unknown };
+    // Jangan sentuh span KaTeX (dangerouslySetInnerHTML)
+    if (props.dangerouslySetInnerHTML) return;
+    if (props.children !== undefined) collectPlainText(props.children, out);
+  }
+}
+
+function applySpansToNode(
+  node: ReactNode,
+  spans: HighlightSpan[],
+  cursor: { pos: number },
+  keyPrefix: string
+): ReactNode {
+  if (typeof node === "string" || typeof node === "number") {
+    const text = String(node);
+    const start = cursor.pos;
+    const end = start + text.length;
+    cursor.pos = end;
+
+    const overlapping = spans.filter((sp) => sp.end > start && sp.start < end);
+    if (overlapping.length === 0) return node;
+
+    const parts: ReactNode[] = [];
+    let localPos = start;
+    for (let i = 0; i < overlapping.length; i++) {
+      const sp = overlapping[i];
+      const segStart = Math.max(start, sp.start);
+      const segEnd = Math.min(end, sp.end);
+      if (segStart > localPos) {
+        parts.push(text.slice(localPos - start, segStart - start));
+      }
+      if (segEnd > segStart) {
+        parts.push(
+          <mark
+            key={`${keyPrefix}-hl-${i}`}
+            data-hl-id={sp.id || undefined}
+            className={`hl-${sp.color}${sp.animate ? " hl-ai-adding" : ""}`}
+          >
+            {text.slice(segStart - start, segEnd - start)}
+          </mark>
+        );
+      }
+      localPos = Math.max(localPos, segEnd);
+    }
+    if (localPos < end) {
+      parts.push(text.slice(localPos - start));
+    }
+    return <Fragment key={keyPrefix}>{parts}</Fragment>;
+  }
+
+  if (Array.isArray(node)) {
+    return node.map((child, idx) =>
+      applySpansToNode(child, spans, cursor, `${keyPrefix}-${idx}`)
+    );
+  }
+
+  if (isValidElement(node)) {
+    const el = node as ReactElement<{ children?: ReactNode; dangerouslySetInnerHTML?: unknown }>;
+    if (el.props.dangerouslySetInnerHTML || el.props.children === undefined) {
+      return el;
+    }
+    const nextChildren = applySpansToNode(el.props.children, spans, cursor, `${keyPrefix}-c`);
+    return cloneElement(el, undefined, nextChildren);
+  }
+
+  return node;
+}
+
+/**
+ * Render teks inline dengan Markdown + KaTeX lebih dulu, lalu menerapkan
+ * stabilo pada teks terender (aman terhadap **bold**, *italic*, link, dan
+ * tanpa mutasi DOM langsung yang merusak React).
+ */
 export function renderInlineText(
   text: string,
-  highlights: { text: string; color?: string; animate?: boolean }[] = []
+  highlights: InlineHighlightInput[] = []
 ) {
-  const segments =
-    highlights.length > 0
-      ? splitHighlightMatches(text, highlights)
-      : [{ text, color: undefined as string | undefined }];
-  return segments.map((seg, i) => {
-    if (seg.color) {
-      return (
-        <span
-          key={i}
-          className={`hl-${seg.color}${seg.animate ? " hl-ai-adding" : ""}`}
-        >
-          {seg.text}
-        </span>
-      );
-    }
-    return <Fragment key={i}>{renderMarkup(seg.text)}</Fragment>;
-  });
+  const rendered = renderMarkup(text);
+  if (highlights.length === 0) return rendered;
+
+  const chunks: string[] = [];
+  collectPlainText(rendered, chunks);
+  const plainText = chunks.join("");
+  const spans = resolveHighlightSpans(plainText, highlights);
+  if (spans.length === 0) return rendered;
+
+  return applySpansToNode(rendered, spans, { pos: 0 }, "rt");
 }
 
 const MARKDOWN_LINK_RE = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
@@ -321,72 +514,26 @@ function renderMarkup(text: string) {
  */
 export function splitHighlightMatches(
   text: string,
-  highlights: { text: string; color?: string; animate?: boolean }[]
+  highlights: InlineHighlightInput[]
 ): { text: string; color?: string; animate?: boolean }[] {
-  const lowerText = text.toLowerCase();
-  const matches: {
-    start: number;
-    end: number;
-    color: string;
-    animate?: boolean;
-    priority: number;
-  }[] = [];
+  const spans = resolveHighlightSpans(text, highlights);
+  if (spans.length === 0) return [{ text }];
 
-  for (const h of highlights) {
-    const needle = h.text.trim();
-    if (!needle || !h.color) continue;
-    const lowerNeedle = needle.toLowerCase();
-    let idx = lowerText.indexOf(lowerNeedle);
-    while (idx >= 0) {
-      matches.push({
-        start: idx,
-        end: idx + needle.length,
-        color: h.color,
-        animate: h.animate,
-        priority: needle.length,
-      });
-      idx = lowerText.indexOf(lowerNeedle, idx + 1);
-    }
-  }
-
-  if (matches.length === 0) return [{ text }];
-
-  // Titik batas semua highlight → bagi teks menjadi interval kecil.
-  const points = new Set<number>([0, text.length]);
-  for (const m of matches) {
-    points.add(m.start);
-    points.add(m.end);
-  }
-  const sortedPoints = [...points].sort((a, b) => a - b);
-
-  const raw: { text: string; color?: string; animate?: boolean }[] = [];
-  for (let i = 0; i < sortedPoints.length - 1; i++) {
-    const s = sortedPoints[i];
-    const e = sortedPoints[i + 1];
-    if (e <= s) continue;
-    // Pilih highlight paling spesifik (terpendek) yang mencakup interval ini.
-    let best: (typeof matches)[0] | null = null;
-    for (const m of matches) {
-      if (m.start <= s && m.end >= e) {
-        if (!best || m.priority < best.priority) best = m;
-      }
-    }
-    raw.push(
-      best
-        ? { text: text.slice(s, e), color: best.color, animate: best.animate }
-        : { text: text.slice(s, e) }
-    );
-  }
-
-  // Gabungkan interval bertetangga dengan warna & status animasi yang sama.
   const segments: { text: string; color?: string; animate?: boolean }[] = [];
-  for (const seg of raw) {
-    const last = segments[segments.length - 1];
-    if (last && last.color === seg.color && !!last.animate === !!seg.animate) {
-      last.text += seg.text;
-    } else {
-      segments.push({ ...seg });
+  let cursor = 0;
+  for (const sp of spans) {
+    if (sp.start > cursor) {
+      segments.push({ text: text.slice(cursor, sp.start) });
     }
+    segments.push({
+      text: text.slice(sp.start, sp.end),
+      color: sp.color,
+      animate: sp.animate,
+    });
+    cursor = sp.end;
+  }
+  if (cursor < text.length) {
+    segments.push({ text: text.slice(cursor) });
   }
   return segments.length > 0 ? segments : [{ text }];
 }

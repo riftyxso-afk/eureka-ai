@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
 import { Eraser, Highlighter } from "lucide-react";
 import { getUserId } from "@/lib/identity";
-import type { HighlightColor } from "@/lib/highlights-store";
+import type { HighlightColor, HighlightEntry } from "@/lib/highlights-store";
 
 const COLORS: { key: HighlightColor; label: string; swatch: string }[] = [
   { key: "yellow", label: "Kuning", swatch: "#FDE047" },
@@ -12,51 +12,114 @@ const COLORS: { key: HighlightColor; label: string; swatch: string }[] = [
   { key: "blue", label: "Biru", swatch: "#93C5FD" },
 ];
 
+const MAX_HIGHLIGHT_LENGTH = 500;
+
 interface ToolbarState {
   x: number;
   y: number;
+  bottom: number;
   chapterId: number;
   text: string;
+  highlightId?: string;
 }
 
-/** Toolbar mengambang saat teks diseleksi di dalam bab catatan. */
+function resolveChapterId(node: Node | null): number | null {
+  if (!node) return null;
+  const el =
+    node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element | null);
+  const chapterEl = el?.closest?.('[data-chapter-id], [id^="chapter-"]') as HTMLElement | null;
+  if (!chapterEl) return null;
+  const raw = chapterEl.dataset.chapterId ?? chapterEl.id.replace("chapter-", "");
+  const id = Number(raw);
+  return Number.isFinite(id) ? id : null;
+}
+
+function findEnclosingHighlightId(node: Node | null): string | undefined {
+  if (!node) return undefined;
+  const el =
+    node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element | null);
+  const mark = el?.closest?.("mark[data-hl-id], .hl-yellow, .hl-pink, .hl-blue") as HTMLElement | null;
+  return mark?.dataset.hlId || undefined;
+}
+
+function normalizeQuote(value: string): string {
+  return value.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/**
+ * Toolbar mengambang stabilo untuk tampilan catatan V1.
+ * Tidak pernah memutasi DOM React secara langsung — semua highlight dirender
+ * ulang secara deterministik melalui state React (`onSaved`).
+ */
 export default function HighlightToolbar({
   noteId,
+  highlights = [],
   notify,
   onSaved,
 }: {
   noteId: string;
+  highlights?: HighlightEntry[];
   notify?: (msg: string) => void;
   onSaved?: () => void;
 }) {
   const [state, setState] = useState<ToolbarState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toolbarRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const handleSelection = () => {
+    const handleSelection = (event: Event) => {
+      const target = event.target as Node | null;
+      // Jangan timpa atau tutup toolbar saat pengguna mengklik tombol di dalamnya.
+      if (target && toolbarRef.current?.contains(target)) return;
+
       const sel = window.getSelection();
-      const text = sel?.toString().trim();
-      if (!sel || sel.isCollapsed || !text) {
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
         setState(null);
         return;
       }
-      const anchor = sel.anchorNode as Node;
-      const el =
-        anchor.nodeType === Node.TEXT_NODE ? anchor.parentElement : (anchor as Element);
-      const chapterEl = el?.closest?.('[id^="chapter-"]') as HTMLElement | null;
-      if (!chapterEl) {
+
+      const rawText = sel.toString().replace(/\s+/g, " ").trim();
+      if (!rawText) {
         setState(null);
         return;
       }
-      const chapterId = Number(chapterEl.id.replace("chapter-", ""));
-      if (!Number.isFinite(chapterId)) {
+
+      const anchorEl =
+        sel.anchorNode?.nodeType === Node.TEXT_NODE
+          ? sel.anchorNode.parentElement
+          : (sel.anchorNode as Element | null);
+      if (anchorEl?.closest?.("input, textarea, [contenteditable='true'], button, [data-highlight-toolbar]")) {
         setState(null);
         return;
       }
+
+      const anchorChapter = resolveChapterId(sel.anchorNode);
+      const focusChapter = resolveChapterId(sel.focusNode);
+      if (anchorChapter == null || anchorChapter !== focusChapter) {
+        setState(null);
+        return;
+      }
+
       const rect = sel.getRangeAt(0).getBoundingClientRect();
-      setState({ x: rect.left + rect.width / 2, y: rect.top, chapterId, text });
+      if (rect.width === 0 && rect.height === 0) {
+        setState(null);
+        return;
+      }
+
+      const highlightId =
+        findEnclosingHighlightId(sel.anchorNode) ??
+        findEnclosingHighlightId(sel.focusNode);
+
+      setState({
+        x: rect.left + rect.width / 2,
+        y: rect.top,
+        bottom: rect.bottom,
+        chapterId: anchorChapter,
+        text: rawText,
+        highlightId,
+      });
     };
-    
-    // Handle both mouse and touch events
+
     document.addEventListener("mouseup", handleSelection);
     document.addEventListener("touchend", handleSelection);
     return () => {
@@ -65,110 +128,132 @@ export default function HighlightToolbar({
     };
   }, []);
 
-  // Sembunyikan toolbar saat halaman digulir agar tidak melayang dari teks.
   useEffect(() => {
+    if (!state) return;
     const onScroll = () => setState(null);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        window.getSelection()?.removeAllRanges();
+        setState(null);
+      }
+    };
     document.addEventListener("scroll", onScroll, { passive: true, capture: true });
-    return () =>
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
       document.removeEventListener("scroll", onScroll, { capture: true });
-  }, []);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [state]);
 
   const clear = () => {
     window.getSelection()?.removeAllRanges();
     setState(null);
   };
 
-  const apply = (color: HighlightColor) => {
-    if (!state) return;
-    const sel = window.getSelection();
-    if (sel && !sel.isCollapsed) {
-      try {
-        const range = sel.getRangeAt(0);
-        const span = document.createElement("span");
-        span.className = `hl-${color}`;
-        span.dataset.hl = "1";
-        span.appendChild(range.extractContents());
-        range.insertNode(span);
-      } catch {
-        // abaikan (seleksi melintasi elemen kompleks)
-      }
+  const apply = async (color: HighlightColor) => {
+    if (!state || busy) return;
+    if (state.text.length > MAX_HIGHLIGHT_LENGTH) {
+      notify?.(`Pilih teks maksimal ${MAX_HIGHLIGHT_LENGTH} karakter untuk stabilo.`);
+      return;
     }
-    apiFetch(`/api/notes/${noteId}/highlights`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chapterId: state.chapterId,
-        text: state.text,
-        color,
-        userId: getUserId(),
-      }),
-    })
-      .then((res) => (res.ok ? onSaved?.() : undefined))
-      .catch(() => {});
-    notify?.(`Diberi stabilo ${COLORS.find((c) => c.key === color)?.label}.`);
-    clear();
+    setBusy(true);
+    try {
+      const res = await apiFetch(`/api/notes/${encodeURIComponent(noteId)}/highlights`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chapterId: state.chapterId,
+          text: state.text,
+          color,
+          userId: getUserId(),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        notify?.(data?.error ?? "Gagal menyimpan stabilo.");
+        return;
+      }
+      onSaved?.();
+      notify?.(`Diberi stabilo ${COLORS.find((c) => c.key === color)?.label}.`);
+      clear();
+    } catch {
+      notify?.("Gagal menyimpan stabilo. Periksa koneksimu.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const remove = async () => {
-    if (!state) return;
-    const sel = window.getSelection();
-    if (sel && !sel.isCollapsed) {
-      const anchor = sel.anchorNode as Node;
-      const el =
-        anchor.nodeType === Node.TEXT_NODE ? anchor.parentElement : (anchor as Element);
-      const span = el?.closest?.(".hl-yellow, .hl-pink, .hl-blue") as HTMLElement | null;
-      if (span && span.parentElement) {
-        span.replaceWith(...Array.from(span.childNodes));
-      }
-    }
+    if (!state || busy) return;
+    setBusy(true);
     try {
-      const res = await apiFetch(
-        `/api/notes/${noteId}/highlights?chapterId=${state.chapterId}`
-      );
-      const data = await res.json();
-      const match = (data.highlights ?? []).find(
-        (h: { text: string }) =>
-          h.text.toLowerCase() === state.text.toLowerCase()
-      );
-      if (match) {
-        await apiFetch(`/api/notes/${noteId}/highlights?id=${match.id}`, {
-          method: "DELETE",
-        });
+      let targetId = state.highlightId;
+      if (!targetId) {
+        const needle = normalizeQuote(state.text);
+        const chapterPool =
+          highlights.length > 0
+            ? highlights.filter((h) => h.chapterId === state.chapterId)
+            : await apiFetch(
+                `/api/notes/${encodeURIComponent(noteId)}/highlights?chapterId=${state.chapterId}`
+              )
+                .then((r) => (r.ok ? r.json() : { highlights: [] }))
+                .then((d) => (d.highlights ?? []) as HighlightEntry[]);
+
+        const exact = chapterPool.find((h) => normalizeQuote(h.text) === needle);
+        const overlapping =
+          exact ??
+          chapterPool.find((h) => {
+            const norm = normalizeQuote(h.text);
+            return norm.includes(needle) || needle.includes(norm);
+          });
+        targetId = overlapping?.id;
       }
+
+      if (!targetId) {
+        notify?.("Tidak ada stabilo yang cocok pada teks terpilih.");
+        clear();
+        return;
+      }
+
+      const res = await apiFetch(
+        `/api/notes/${encodeURIComponent(noteId)}/highlights?id=${encodeURIComponent(targetId)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) {
+        notify?.("Gagal menghapus stabilo.");
+        return;
+      }
+      onSaved?.();
+      notify?.("Stabilo dihapus.");
+      clear();
     } catch {
-      // abaikan
+      notify?.("Gagal menghapus stabilo. Periksa koneksimu.");
+    } finally {
+      setBusy(false);
     }
-    clear();
   };
 
   if (!state) return null;
 
-  // Calculate position with viewport bounds check for mobile
-  const toolbarHeight = 60; // Approximate toolbar height
+  const toolbarHeight = 56;
   const padding = 8;
   const showBelow = state.y - toolbarHeight - padding < 0;
-  const top = showBelow ? state.y + padding : state.y - toolbarHeight - padding;
+  const top = showBelow ? state.bottom + padding : state.y - toolbarHeight - padding;
 
-  const calculatePosition = () => {
-    const viewportWidth = window.innerWidth;
-    const toolbarWidth = 280; // Approximate toolbar width
-
-    let left = state.x;
-
-    // Keep toolbar within horizontal bounds
-    if (left - toolbarWidth / 2 < padding) {
-      left = toolbarWidth / 2 + padding;
-    } else if (left + toolbarWidth / 2 > viewportWidth - padding) {
-      left = viewportWidth - toolbarWidth / 2 - padding;
-    }
-
-    return { left };
-  };
-
-  const { left } = calculatePosition();
+  const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1024;
+  const toolbarWidth = 250;
+  let left = state.x;
+  if (left - toolbarWidth / 2 < padding) {
+    left = toolbarWidth / 2 + padding;
+  } else if (left + toolbarWidth / 2 > viewportWidth - padding) {
+    left = viewportWidth - toolbarWidth / 2 - padding;
+  }
 
   return (
     <div
+      ref={toolbarRef}
+      data-highlight-toolbar
+      onMouseDown={(event) => event.preventDefault()}
       className="fixed z-[70]"
       style={{ left, top, transform: "translateX(-50%)" }}
     >
@@ -179,18 +264,22 @@ export default function HighlightToolbar({
         {COLORS.map((c) => (
           <button
             key={c.key}
-            onClick={() => apply(c.key)}
+            type="button"
+            disabled={busy}
+            onClick={() => void apply(c.key)}
             title={`Stabilo ${c.label}`}
             aria-label={`Stabilo ${c.label}`}
-            className="min-h-[44px] min-w-[44px] rounded-full border-2 border-clay-shadow/30 transition-transform duration-75 hover:scale-110 active:scale-95 sm:min-h-[32px] sm:min-w-[32px] touch-manipulation"
+            className="min-h-[44px] min-w-[44px] rounded-full border-2 border-clay-shadow/30 transition-transform duration-75 hover:scale-110 active:scale-95 disabled:opacity-50 sm:min-h-[32px] sm:min-w-[32px] touch-manipulation"
             style={{ backgroundColor: c.swatch }}
           />
         ))}
         <button
-          onClick={remove}
+          type="button"
+          disabled={busy}
+          onClick={() => void remove()}
           title="Hapus stabilo"
           aria-label="Hapus stabilo"
-          className="btn-clay-ghost !min-h-[44px] !min-w-[44px] !rounded-clay-full !px-3 sm:!min-h-[32px] sm:!min-w-[32px] sm:!px-2.5 touch-manipulation"
+          className="btn-clay-ghost !min-h-[44px] !min-w-[44px] !rounded-clay-full !px-3 disabled:opacity-50 sm:!min-h-[32px] sm:!min-w-[32px] sm:!px-2.5 touch-manipulation"
         >
           <Eraser className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
         </button>

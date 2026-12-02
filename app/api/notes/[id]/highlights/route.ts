@@ -78,7 +78,8 @@ export async function POST(
       color?: HighlightColor;
       userId?: string;
     } | null;
-    const text = String(body?.text ?? "").trim();
+    const text = typeof body?.text === "string" ? body.text.trim() : "";
+    if (text.length > 500) return NextResponse.json({ error: "Pilih teks maksimal 500 karakter." }, { status: 400 });
     if (!text) {
       return NextResponse.json(
         { error: "Teks yang di-highlight tidak boleh kosong." },
@@ -94,7 +95,7 @@ export async function POST(
       text,
       color,
       userId: auth.userId,
-    });
+    }, true);
     return NextResponse.json({ highlight: entry });
   } catch (e) {
     const msg = "Gagal menyimpan highlight.";
