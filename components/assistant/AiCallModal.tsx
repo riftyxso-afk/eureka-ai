@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, ChevronRight, Mic, MicOff, PhoneOff, SlidersHorizontal, Video, VideoOff, X } from "lucide-react";
+import { ArrowUp, ChevronRight, Mic, MicOff, PenTool, PhoneOff, SlidersHorizontal, Video, VideoOff, X } from "lucide-react";
 import { apiFetch } from "@/lib/apiClient";
 import { playCallSound } from "@/lib/sound/cuelume";
 import { useMomoCall, type CallProvider } from "./useMomoCall";
@@ -9,8 +9,12 @@ import "./momo-call.css";
 import VoiceAssistantCard from "./VoiceAssistantCard";
 import LalaCallVideo from "./LalaCallVideo";
 import CallAurora from "./CallAurora";
+import AiLiveCanvas from "@/components/canvas/AiLiveCanvas";
+import type { LiveBoardScene } from "@/lib/canvas/liveBoardSchema";
 import type { StudyCallContext } from "@/lib/audio/studyCallContext";
 import StudyClipPlayer from "@/components/dashboard/StudyClipPlayer";
+
+const TRIVIAL_UTTERANCE = /^(halo|hai|hei|hi|hello|oke|ok|siap|baik|terima kasih|makasih|sama-sama|sampai jumpa|dadah)\b/i;
 
 const labels = {
   permission: "Menunggu izin mikrofon…",
@@ -37,11 +41,17 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
   const [draft, setDraft] = useState("");
   const [settings, setSettings] = useState(false);
   const [captions, setCaptions] = useState(true);
+  const [boardEnabled, setBoardEnabled] = useState(true);
+  const [boardScene, setBoardScene] = useState<LiveBoardScene | null>(null);
+  const [boardLoading, setBoardLoading] = useState(false);
+  const lastBoardKey = useRef("");
+  const boardAbort = useRef<AbortController | null>(null);
   const [provider, setProvider] = useState<CallProvider | null>(null);
   const [lalaAvailable, setLalaAvailable] = useState<boolean | null>();
   const [videoEnabled, setVideoEnabled] = useState(false);
   const canUseVideo = provider === "lala" && !waiting && phase !== "idle";
   const videoCall = videoEnabled && canUseVideo;
+  const showLiveBoard = boardEnabled && !videoCall && Boolean(boardScene || boardLoading);
   const workspaceVisible = Boolean(deleteTitle || workspaceLoading || workspaceLinks.length || error);
   const name = provider === "lala" ? "Lala" : "Momo";
   const status = phase === "idle" ? `Bicara dengan ${name}`
@@ -65,6 +75,57 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
       .catch(() => { if (!controller.signal.aborted) setLalaAvailable(null); });
     return () => controller.abort();
   }, []);
+
+  // Gambar sketsa papan tulis realtime saat AI mulai menjelaskan konsep lewat suara
+  useEffect(() => {
+    if (!boardEnabled || !provider || videoCall) return;
+    const latestTurn = turns[turns.length - 1];
+    const activeReply = reply.trim();
+    const activeQuestion = transcript.trim();
+    const candidateAnswer =
+      activeReply.length >= 42 ? activeReply : (latestTurn?.answer?.trim() ?? "");
+    const candidateQuestion =
+      activeReply.length >= 42 ? activeQuestion : (latestTurn?.question?.trim() ?? "");
+
+    if (candidateAnswer.length < 42) return;
+    if (candidateAnswer.length < 75 && TRIVIAL_UTTERANCE.test(candidateAnswer)) return;
+
+    // Kunci berdasarkan awal jawaban agar tidak spam saat streaming token demi token
+    const key = `${candidateQuestion.slice(0, 60)}::${candidateAnswer.slice(0, 90)}`;
+    if (key === lastBoardKey.current) return;
+
+    const timer = window.setTimeout(() => {
+      if (key === lastBoardKey.current) return;
+      lastBoardKey.current = key;
+      boardAbort.current?.abort();
+      const controller = new AbortController();
+      boardAbort.current = controller;
+      setBoardLoading(true);
+      void apiFetch("/api/call", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "draw-board",
+          question: candidateQuestion,
+          answer: candidateAnswer,
+          studyContext,
+        }),
+        signal: controller.signal,
+      })
+        .then(async (res) => (res.ok ? ((await res.json()) as { board?: LiveBoardScene }).board ?? null : null))
+        .then((nextBoard) => {
+          if (!controller.signal.aborted && nextBoard) setBoardScene(nextBoard);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!controller.signal.aborted) setBoardLoading(false);
+        });
+    }, phase === "speaking" ? 550 : 220);
+
+    return () => window.clearTimeout(timer);
+  }, [boardEnabled, provider, videoCall, reply, transcript, turns, phase, studyContext]);
+
+  useEffect(() => () => { boardAbort.current?.abort(); }, []);
 
   useEffect(() => {
     const element = dialog.current;
@@ -127,28 +188,54 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
     </div>
   </dialog>;
 
-  return <dialog className={`momo-call${!videoCall ? " has-voice-card" : ""}${chat ? " is-chat-call" : ""}${videoCall ? " is-video-call" : ""}`} data-provider={provider} ref={dialog} aria-labelledby="momo-call-title"
+  return <dialog className={`momo-call${!videoCall ? " has-voice-card" : ""}${chat ? " is-chat-call" : ""}${videoCall ? " is-video-call" : ""}${showLiveBoard ? " has-live-board" : ""}`} data-provider={provider} ref={dialog} aria-labelledby="momo-call-title"
     onCancel={event => { event.preventDefault(); end(); }}>
     {provider === "lala" && <CallAurora phase={phase} level={level} />}
     <header className="momo-call-header">
       <h2 id="momo-call-title">{videoCall ? "Panggilan video" : "Panggilan"} {name}</h2>
-      <button type="button" className="momo-call-settings" aria-label="Pengaturan panggilan"
-        aria-expanded={settings} aria-controls="momo-call-settings-panel" onClick={() => setSettings(value => !value)}>
-        <SlidersHorizontal size={18} aria-hidden="true" />
-      </button>
+      <div className="momo-call-header-actions">
+        {!videoCall && (
+          <button
+            type="button"
+            className={`momo-call-settings${boardEnabled ? " is-active" : ""}`}
+            aria-label={boardEnabled ? "Sembunyikan papan gambar AI" : "Aktifkan papan gambar AI"}
+            aria-pressed={boardEnabled}
+            title="Papan gambar realtime AI"
+            onClick={() => setBoardEnabled((v) => !v)}
+          >
+            <PenTool size={17} aria-hidden="true" />
+          </button>
+        )}
+        <button type="button" className="momo-call-settings" aria-label="Pengaturan panggilan"
+          aria-expanded={settings} aria-controls="momo-call-settings-panel" onClick={() => setSettings(value => !value)}>
+          <SlidersHorizontal size={18} aria-hidden="true" />
+        </button>
+      </div>
       {settings && <div className="momo-call-settings-panel" id="momo-call-settings-panel">
         <label><input type="checkbox" checked={captions} onChange={event => setCaptions(event.target.checked)} /> Tampilkan transkrip</label>
+        <label><input type="checkbox" checked={boardEnabled} onChange={event => setBoardEnabled(event.target.checked)} /> Papan gambar realtime AI</label>
       </div>}
     </header>
     {videoCall ? <LalaCallVideo status={status} caption={captions ? reply : ""} phase={phase}
       level={level} sendFrame={sendVideoFrame} /> : <VoiceAssistantCard name={name} phase={phase} status={status} muted={muted} waiting={waiting}
-      captions={captions} transcript={transcript} reply={reply} level={level} onMic={micAction} compact={chat} />}
+      captions={captions} transcript={transcript} reply={reply} level={level} onMic={micAction} compact={chat || showLiveBoard} />}
     <div className="momo-call-text" ref={thread} hidden={videoCall && !workspaceVisible && !studyVideo} aria-label={chat && !videoCall ? "Transkrip panggilan" : undefined}
       onScroll={chat ? event => {
         const el = event.currentTarget;
         followThread.current = el.scrollHeight - el.scrollTop - el.clientHeight < 56;
       } : undefined}
       data-workspace={Boolean(deleteTitle || workspaceLoading || workspaceLinks.length)}>
+      {showLiveBoard && (
+        <div className="momo-call-board">
+          <AiLiveCanvas
+            scene={boardScene}
+            loading={boardLoading}
+            compact
+            autoDurationMs={5800}
+            loadingLabel={`${name} sedang menggambar penjelasan di papan…`}
+          />
+        </div>
+      )}
       {studyVideo && <StudyClipPlayer video={studyVideo} quiet />}
       {chat && captions && !videoCall && <>
         {turns.map((turn, index) => <div className="momo-call-turn" key={index}>

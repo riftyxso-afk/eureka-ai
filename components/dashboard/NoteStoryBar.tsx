@@ -8,6 +8,8 @@ import {
   type StoryVoiceGender,
 } from "@/lib/storyVoices";
 import { activeStoryCue, type StoryCue } from "@/lib/storySubtitles";
+import AiLiveCanvas from "@/components/canvas/AiLiveCanvas";
+import type { LiveBoardScene } from "@/lib/canvas/liveBoardSchema";
 import "./note-story-bar.css";
 
 interface NoteStoryBarProps {
@@ -40,6 +42,8 @@ export default function NoteStoryBar({
   const [audioUrl, setAudioUrl] = useState("");
   const [audioVoiceId, setAudioVoiceId] = useState("");
   const [cues, setCues] = useState<StoryCue[]>([]);
+  const [board, setBoard] = useState<LiveBoardScene | null>(null);
+  const [boardLoading, setBoardLoading] = useState(false);
   const [error, setError] = useState("");
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -71,6 +75,8 @@ export default function NoteStoryBar({
     setAudioUrl("");
     setAudioVoiceId("");
     setCues([]);
+    setBoard(null);
+    setBoardLoading(false);
     setPlaying(false);
     setTime(0);
     setDuration(0);
@@ -129,7 +135,24 @@ export default function NoteStoryBar({
       }
 
       setStage("voicing");
-      const audioRes = await apiFetch(`/api/notes/${encodeURIComponent(noteId)}/story/audio`, {
+      const needBoard = !reuseExistingStory || !board;
+      if (needBoard) setBoardLoading(true);
+      const boardPromise = needBoard
+        ? apiFetch(`/api/notes/${encodeURIComponent(noteId)}/story`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "board",
+              text: narration,
+              title: scope === "chapter" && chapterTitle ? chapterTitle : noteTitle,
+            }),
+            signal: controller.signal,
+          })
+            .then(async (r) => (r.ok ? ((await r.json()) as { board?: LiveBoardScene }).board ?? null : null))
+            .catch(() => null)
+        : Promise.resolve(board);
+
+      const audioPromise = apiFetch(`/api/notes/${encodeURIComponent(noteId)}/story/audio`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -140,6 +163,12 @@ export default function NoteStoryBar({
         }),
         signal: controller.signal,
       });
+
+      const [audioRes, nextBoard] = await Promise.all([audioPromise, boardPromise]);
+      if (!controller.signal.aborted && needBoard) {
+        if (nextBoard) setBoard(nextBoard);
+        setBoardLoading(false);
+      }
       const audioData = await audioRes.json().catch(() => null);
       if (!audioRes.ok || typeof audioData?.audio !== "string") {
         throw new Error(audioData?.error || "Suara podcast belum berhasil dibuat.");
@@ -169,7 +198,10 @@ export default function NoteStoryBar({
       }
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
-      if (!controller.signal.aborted) setStage("idle");
+      if (!controller.signal.aborted) {
+        setStage("idle");
+        setBoardLoading(false);
+      }
     }
   };
 
@@ -407,6 +439,15 @@ export default function NoteStoryBar({
             <RotateCcw size={15} />
           </button>
         </div>
+      )}
+
+      {(board || boardLoading) && (
+        <AiLiveCanvas
+          scene={board}
+          loading={boardLoading}
+          progress={audioUrl && duration > 0 ? time / duration : undefined}
+          loadingLabel="Menyiapkan sketsa papan tulis realtime…"
+        />
       )}
 
       {audioUrl && currentCaption && (

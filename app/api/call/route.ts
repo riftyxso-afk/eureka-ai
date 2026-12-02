@@ -10,6 +10,7 @@ import { buildWebSearchQuery } from "@/lib/assistant/webSearchQuery";
 import { readStudyCallContext, studyCallInstructions } from "@/lib/audio/studyCallContext";
 import { readStudyVideo } from "@/lib/study-video-server";
 import { requestedVideoTime } from "@/lib/study-video";
+import { generateLiveBoard } from "@/lib/canvas/generateLiveBoard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -76,11 +77,32 @@ export async function POST(request: Request) {
   if (!auth.userId) return Response.json({ error: auth.error }, { status: auth.status ?? 401 });
 
   const question = typeof body?.question === "string" ? body.question.trim().slice(0, 2000) : "";
-  if (!question) return Response.json({ error: "Pertanyaan kosong." }, { status: 400 });
+  const isDrawBoard = body?.action === "draw-board";
+  if (!question && !isDrawBoard) return Response.json({ error: "Pertanyaan kosong." }, { status: 400 });
 
   ensureRateLimitPrune();
   if (!checkRateLimit(`call-reply:${auth.userId}`, 60, 3_600_000).ok) {
     return Response.json({ error: "Batas percakapan suara tercapai. Coba lagi nanti." }, { status: 429 });
+  }
+  if (body.action === "draw-board") {
+    const answer = typeof body.answer === "string" ? body.answer.trim().slice(0, 3500) : "";
+    const topicText = answer || question;
+    if (!topicText) return Response.json({ error: "Belum ada materi untuk digambar." }, { status: 400 });
+    const ctx = readStudyCallContext(body.studyContext);
+    try {
+      const board = await generateLiveBoard(
+        {
+          mode: "call",
+          title: ctx?.title,
+          question,
+          narration: topicText,
+        },
+        AbortSignal.any([request.signal, AbortSignal.timeout(25_000)])
+      );
+      return Response.json({ board }, { headers: { "Cache-Control": "private, no-store" } });
+    } catch {
+      return Response.json({ error: "Papan gambar belum dapat disiapkan." }, { status: 502 });
+    }
   }
   if (body.action === "web-search") {
     const results = await getVoiceSearchResults(question.slice(0, 200), request.signal);

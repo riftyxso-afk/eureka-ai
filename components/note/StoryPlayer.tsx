@@ -7,6 +7,8 @@ import MomoCompanion from "@/components/asisten/MomoCompanion";
 import { apiFetch } from "@/lib/apiClient";
 import { GEMINI_STORY_VOICES, type StoryVoiceGender } from "@/lib/storyVoices";
 import { activeStoryCue, type StoryCue } from "@/lib/storySubtitles";
+import AiLiveCanvas from "@/components/canvas/AiLiveCanvas";
+import type { LiveBoardScene } from "@/lib/canvas/liveBoardSchema";
 import "./story-player.css";
 
 export default function StoryPlayer({ noteId, noteTitle }: { noteId: string; noteTitle: string }) {
@@ -19,6 +21,8 @@ export default function StoryPlayer({ noteId, noteTitle }: { noteId: string; not
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [cues, setCues] = useState<StoryCue[]>([]);
+  const [board, setBoard] = useState<LiveBoardScene | null>(null);
+  const [boardLoading, setBoardLoading] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [gender, setGender] = useState<StoryVoiceGender>("female");
   const [voiceId, setVoiceId] = useState<string>(GEMINI_STORY_VOICES[0].id);
@@ -100,9 +104,27 @@ export default function StoryPlayer({ noteId, noteTitle }: { noteId: string; not
         setStory(narration);
       }
       setStage("voicing");
-      const audio = await apiFetch(`/api/notes/${encodeURIComponent(noteId)}/story/audio`, {
+      const needBoard = !board;
+      if (needBoard) setBoardLoading(true);
+      const boardPromise = needBoard
+        ? apiFetch(`/api/notes/${encodeURIComponent(noteId)}/story`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "board", text: narration, title: noteTitle }),
+            signal: request.signal,
+          })
+            .then(async (r) => (r.ok ? ((await r.json()) as { board?: LiveBoardScene }).board ?? null : null))
+            .catch(() => null)
+        : Promise.resolve(board);
+
+      const audioPromise = apiFetch(`/api/notes/${encodeURIComponent(noteId)}/story/audio`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: narration, gender, voiceId, subtitles: true }), signal: request.signal,
       });
+      const [audio, nextBoard] = await Promise.all([audioPromise, boardPromise]);
+      if (!request.signal.aborted && needBoard) {
+        if (nextBoard) setBoard(nextBoard);
+        setBoardLoading(false);
+      }
       if (!audio.ok) {
         const result = await audio.json().catch(() => null);
         throw new Error(result?.error || "Suara belum bisa disiapkan.");
@@ -122,7 +144,7 @@ export default function StoryPlayer({ noteId, noteTitle }: { noteId: string; not
       if (!request.signal.aborted) setError(failure instanceof Error ? failure.message : "Cerita belum bisa disiapkan.");
     } finally {
       locked.current = false;
-      if (!request.signal.aborted) { setLoading(false); setStage("idle"); }
+      if (!request.signal.aborted) { setLoading(false); setStage("idle"); setBoardLoading(false); }
     }
   }
 
@@ -171,6 +193,16 @@ export default function StoryPlayer({ noteId, noteTitle }: { noteId: string; not
       <button type="button" className="story-play" aria-label={playing ? "Jeda cerita" : "Putar cerita"} onClick={() => void togglePlayback()}>{playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}</button>
       <div className="story-timeline"><div className="story-timeline-top"><strong>{playing ? "Momo sedang bercerita" : "Cerita Momo"}</strong><span>{formatTime(time)} / {formatTime(duration)}</span></div><input type="range" min={0} max={duration || 0} step="0.1" value={Math.min(time, duration || 0)} aria-label="Posisi cerita" disabled={!duration} onChange={event => { const value = Number(event.target.value); if (audioRef.current) audioRef.current.currentTime = value; setTime(value); }} /></div>
     </div>}
+    {(board || boardLoading) && (
+      <div style={{ marginTop: 14 }}>
+        <AiLiveCanvas
+          scene={board}
+          loading={boardLoading}
+          progress={audioUrl && duration > 0 ? time / duration : undefined}
+          loadingLabel="AI sedang menggambar konsep catatan di kanvas…"
+        />
+      </div>
+    )}
     {error && <p role="alert" className="story-error">{error}</p>}
   </section>;
 }

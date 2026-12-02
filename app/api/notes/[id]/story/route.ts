@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { aiChat, hasAiKey } from "@/lib/ai";
 import { requirePro } from "@/lib/assistant/auth";
+import { generateLiveBoard } from "@/lib/canvas/generateLiveBoard";
 import { checkRateLimit, ensureRateLimitPrune } from "@/lib/rateLimit";
 import { db } from "@/lib/supabase/admin";
 import { resolveGeminiStoryVoice } from "@/lib/storyVoices";
@@ -12,17 +13,47 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const auth = await requirePro(request.headers.get("authorization"));
   if (auth.error) return NextResponse.json({ error: auth.error }, { status: auth.status });
   ensureRateLimitPrune();
-  if (!checkRateLimit(`note-story:${auth.userId}`, 15, 60 * 60 * 1000).ok) {
-    return NextResponse.json({ error: "Batas pembuatan cerita tercapai. Silakan coba lagi nanti." }, { status: 429 });
-  }
 
   const body = (await request.json().catch(() => null)) as {
+    action?: string;
+    text?: string;
+    title?: string;
     chapterId?: number | null;
     gender?: string;
     voiceId?: string;
   } | null;
 
   const { id } = await params;
+
+  if (body?.action === "board") {
+    if (!checkRateLimit(`note-story-board:${auth.userId}`, 30, 60 * 60 * 1000).ok) {
+      return NextResponse.json({ error: "Batas pembuatan sketsa papan tercapai." }, { status: 429 });
+    }
+    const narration = typeof body.text === "string" ? body.text.trim() : "";
+    if (!narration) return NextResponse.json({ error: "Teks narasi kosong." }, { status: 400 });
+    const { data: owned, error: ownerErr } = await db()
+      .from("notes")
+      .select("title")
+      .eq("id", id)
+      .eq("user_id", auth.userId)
+      .maybeSingle();
+    if (ownerErr) return NextResponse.json({ error: "Catatan belum bisa diperiksa." }, { status: 500 });
+    if (!owned) return NextResponse.json({ error: "Catatan tidak ditemukan." }, { status: 404 });
+
+    const board = await generateLiveBoard(
+      {
+        mode: "story",
+        title: typeof body.title === "string" && body.title.trim() ? body.title.trim() : String(owned.title ?? ""),
+        narration,
+      },
+      request.signal
+    );
+    return NextResponse.json({ board }, { headers: { "Cache-Control": "private, no-store" } });
+  }
+
+  if (!checkRateLimit(`note-story:${auth.userId}`, 15, 60 * 60 * 1000).ok) {
+    return NextResponse.json({ error: "Batas pembuatan cerita tercapai. Silakan coba lagi nanti." }, { status: 429 });
+  }
   const { data: note, error } = await db()
     .from("notes")
     .select("title, summary, chapters")

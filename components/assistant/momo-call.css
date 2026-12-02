@@ -346,3 +346,12 @@
 .is-chat-call .momo-call-control:last-child { background: #2563b7; color: #fff; }
 .is-chat-call .momo-call-control[aria-pressed="true"] { background: #dbe9f9; color: #193d65; }
 .is-chat-call .momo-call-result-link { max-width: 480px; }
+.momo-call-header-actions { display: inline-flex; align-items: center; gap: 6px; }
+.momo-call-settings.is-active { background: var(--call-hover); color: #7540cf; }
+.dark .momo-call-settings.is-active { color: #c4b5fd; }
+.momo-call.has-live-board[open] {
+  width: min(100% - 24px, 680px);
+  height: min(100dvh - 32px, 820px);
+  grid-template-rows: auto auto minmax(220px, 1fr) auto;
+}
+.momo-call-board { width: 100%; margin-bottom: 10px; }
