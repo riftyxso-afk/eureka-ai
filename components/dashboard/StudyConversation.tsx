@@ -37,7 +37,21 @@ import StudyVideoCards from "@/components/dashboard/StudyVideoCards";
 import { useStudyAgent } from "@/components/dashboard/StudyAgentResult";
 import { apiFetch } from "@/lib/apiClient";
 import { getUserId } from "@/lib/identity";
-import { STUDY_CHAT_PENDING, type StudyChatPending } from "@/lib/study-chat-pending";
+import { Film, Paperclip, X } from "lucide-react";
+import DocumentLogo from "@/components/ui/DocumentLogo";
+import AiDisclaimer from "@/components/ui/AiDisclaimer";
+import {
+  clearStudyPending,
+  readStudyPending,
+  type StudyChatPending,
+} from "@/lib/study-chat-pending";
+import {
+  defaultStudyPromptForAttachment,
+  prepareStudyAttachment,
+  STUDY_ACCEPT_ALL,
+  type StudyAttachment,
+  type StudyFocusMode,
+} from "@/lib/assistant/prepareStudyAttachment";
 import type { AssistantChatSession, AssistantChatMessage } from "@/lib/assistant/types";
 import type { StudySource } from "@/lib/study-sources-types";
 import type { SavedStudyResponse } from "@/lib/study-interaction";
@@ -52,7 +66,22 @@ import AiCallModal from "@/components/assistant/AiCallModal";
 import { buildStudyCallContext, type StudyCallContext } from "@/lib/audio/studyCallContext";
 import { studySourceVideos, type StudyVideo } from "@/lib/study-video";
 
-type Turn = { id: string; role: "user" | "assistant"; content: string; sources: StudySource[]; study?: SavedStudyResponse; video?: StudyVideo };
+const STUDY_FOCUS_TABS: { id: StudyFocusMode; label: string }[] = [
+  { id: "understand", label: "Pahami Konsep" },
+  { id: "solve", label: "Bedah Soal" },
+  { id: "research", label: "Riset Sumber" },
+  { id: "exam", label: "Siap Ujian" },
+];
+
+type Turn = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  sources: StudySource[];
+  study?: SavedStudyResponse;
+  video?: StudyVideo;
+  attachmentName?: string | null;
+};
 
 function fromMessage(message: AssistantChatMessage): Turn {
   return {
@@ -68,6 +97,10 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
   const router = useRouter();
   const [sessions, setSessions] = useState<AssistantChatSession[]>([]);
   const [speedMode, setSpeedMode] = useState<"fast" | "normal" | "deep">("normal");
+  const [studyFocus, setStudyFocus] = useState<StudyFocusMode>("understand");
+  const [attachment, setAttachment] = useState<StudyAttachment | null>(null);
+  const [preparingAttachment, setPreparingAttachment] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [micError, setMicError] = useState("");
   useEffect(() => {
     if (agent.busy) return;
@@ -142,10 +175,14 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
         const contextKey = "eureka:study-chat-note:" + sessionId + ":" + getUserId();
         const context = localStorage.getItem(contextKey);
         if (context) setNoteId(context);
-        const saved: StudyChatPending | null = JSON.parse(sessionStorage.getItem(STUDY_CHAT_PENDING) || "null");
+        const saved = readStudyPending(sessionId);
         if (saved?.sessionId === sessionId && typeof saved.prompt === "string" && saved.prompt.trim()) {
-          if (!messages?.some(message => message.role === "assistant")) setPending(saved);
-          else sessionStorage.removeItem(STUDY_CHAT_PENDING);
+          if (!messages?.some(message => message.role === "assistant")) {
+            setPending(saved);
+            if (saved.studyFocus) setStudyFocus(saved.studyFocus);
+          } else {
+            clearStudyPending();
+          }
           if (saved.noteId) {
             setNoteId(saved.noteId);
             localStorage.setItem(contextKey, saved.noteId);
@@ -162,13 +199,41 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
 
   const [imagePrompt, setImagePrompt] = useState<string | null>(null);
 
-  async function send(prompt: string, selectedNote = noteId, sourceText?: string, activity?: StudyActivity, artifactId?: string, connector?: string) {
-    const text = prompt.trim();
+  async function handleFileSelect(selected: FileList | null) {
+    const file = selected?.[0];
+    if (!file || agent.busy || preparingAttachment) return;
+    setPreparingAttachment(true);
+    setError("");
+    try {
+      const prepared = await prepareStudyAttachment(file);
+      setAttachment(prepared);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Lampiran belum dapat dibaca.");
+    } finally {
+      setPreparingAttachment(false);
+    }
+  }
+
+  async function send(
+    prompt: string,
+    selectedNote = noteId,
+    sourceText?: string,
+    activity?: StudyActivity,
+    artifactId?: string,
+    connector?: string,
+    sendAttachment?: StudyAttachment | null,
+    overrideFocus?: StudyFocusMode
+  ) {
+    const activeAttachment = sendAttachment !== undefined ? sendAttachment : attachment;
+    const activeFocus = overrideFocus ?? studyFocus;
+    const text =
+      prompt.trim() ||
+      (activeAttachment ? defaultStudyPromptForAttachment(activeAttachment, activeFocus) : "");
     if (!text || !loaded || sending.current) return;
     if (text.length > 6000) { setError("Tulis pesan maksimal 6.000 karakter."); return; }
     const latest = turns.slice(-2).reverse().find(turn => turn.role === "assistant");
     if (!connector && (connectorForPrompt(text) === "canva" || isCanvaFollowUp(text, latest?.study?.toolCalls))) connector = "canva";
-    if (!connector && detectImageIntent(text).isImageRequest) {
+    if (!connector && !activeAttachment && detectImageIntent(text).isImageRequest) {
       setTurns(previous => [...previous, { id: crypto.randomUUID(), role: "user", content: text, sources: [] }]);
       setImagePrompt(text);
       return;
@@ -183,13 +248,31 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
     setLastActivity(activity);
     setLastArtifactId(artifactId);
     setPending(null);
-    sessionStorage.removeItem(STUDY_CHAT_PENDING);
+    setAttachment(null);
+    clearStudyPending();
     followBottom.current = true;
     setTurns(previous => previous.at(-1)?.role === "user" && previous.at(-1)?.content === text ? previous : [
-      ...previous, { id: crypto.randomUUID(), role: "user", content: text, sources: [] },
+      ...previous, {
+        id: crypto.randomUUID(),
+        role: "user",
+        content: text,
+        sources: [],
+        attachmentName: activeAttachment?.filename ?? null,
+      },
     ]);
     try {
-      const response = await agent.run(text, { connector, sessionId, noteId: selectedNote, browser: !connector && browserSelected, speedMode, sourceText, activity, artifactId });
+      const response = await agent.run(text, {
+        connector,
+        sessionId,
+        noteId: selectedNote,
+        browser: !connector && browserSelected,
+        speedMode,
+        studyFocus: activeFocus,
+        sourceText,
+        activity,
+        artifactId,
+        attachment: activeAttachment ?? null,
+      });
       if (response) {
         if(response.learningUpdated&&!notifiedLearning.current){notifiedLearning.current=true;toast.success("Personalisasi gaya belajar diperbarui",{description:"Sesuai izin akunmu. Ini tidak melatih bobot model."});}
         setTitle(response.title);
@@ -207,7 +290,16 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
   useEffect(() => {
     if (!loaded || !pending || autoStarted.current) return;
     autoStarted.current = true;
-    void send(pending.prompt, pending.noteId, undefined, undefined, undefined, pending.connector);
+    void send(
+      pending.prompt,
+      pending.noteId,
+      undefined,
+      undefined,
+      undefined,
+      pending.connector,
+      pending.attachment ?? null,
+      pending.studyFocus
+    );
     // A pending handoff is consumed once per mounted conversation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, pending]);
@@ -233,7 +325,16 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
   }, []);
 
   function message(turn: Turn): AssistantChatMessage {
-    return { ...turn, sessionId, mentions: [], sources: [], model: "eureka-study", createdAt: "", study: turn.study };
+    return {
+      ...turn,
+      sessionId,
+      mentions: [],
+      sources: [],
+      model: "eureka-study",
+      createdAt: "",
+      study: turn.study,
+      attachmentName: turn.attachmentName ?? null,
+    };
   }
 
   async function openStudyCall(turn: Turn, index: number, video: boolean) {
@@ -337,9 +438,63 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
       {!agent.busy && <div className="study-avatar-companion"><StudyBotAvatar prompt={lastPrompt || draft} response={turns.filter(turn => turn.role === "assistant").at(-1)?.content} error={!!(agent.error || error || turns.at(-1)?.study?.fileErrors?.length)} /></div>}
       {browserSelected && <div className="study-computer-controls"><div className="study-computer-chip"><Monitor color="#8253d4" size={17} aria-hidden="true" /><span>Computer Use</span><button type="button" disabled={agent.busy} aria-label="Nonaktifkan Computer Use" onClick={() => setBrowserSelected(false)}>×</button></div><PageTutorial guideId="computer-use" /></div>}
       {micError && <p className="study-chat-error" role="alert">{micError}</p>}
+      <div className="study-focus-switcher" role="radiogroup" aria-label="Fokus Mode Belajar">
+        {STUDY_FOCUS_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="radio"
+            aria-checked={studyFocus === tab.id}
+            disabled={agent.busy}
+            onClick={() => setStudyFocus(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {attachment && (
+        <div className="study-attach-chip-row" aria-label="Lampiran siap dikirim">
+          <span className="study-attach-chip">
+            {attachment.kind === "image" ? (
+              <img src={attachment.dataUrl} alt="" className="study-attach-chip-thumb" />
+            ) : attachment.kind === "video" || attachment.kind === "audio" ? (
+              <Film size={15} aria-hidden="true" />
+            ) : (
+              <DocumentLogo name={attachment.filename} />
+            )}
+            <span className="truncate" title={attachment.filename}>{attachment.filename}</span>
+            <button type="button" disabled={agent.busy} aria-label="Hapus lampiran" onClick={() => setAttachment(null)}>
+              <X size={13} />
+            </button>
+          </span>
+        </div>
+      )}
+      {preparingAttachment && <p className="study-attach-status" role="status">Menyiapkan lampiran…</p>}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={STUDY_ACCEPT_ALL}
+        className="sr-only"
+        aria-label="Lampirkan file, foto, atau video"
+        onChange={event => { void handleFileSelect(event.target.files); event.target.value = ""; }}
+      />
       <div className="eureka-prompt-wrap study-chat-composer">
-        <PromptBar value={draft} onDraftChange={setDraft} busy={agent.busy} disabled={!loaded} placeholder="Tanya Momo atau minta bahan belajar…"
+        <PromptBar
+          value={draft}
+          onDraftChange={setDraft}
+          busy={agent.busy}
+          disabled={!loaded || preparingAttachment}
+          hasExternalAttachment={Boolean(attachment)}
+          placeholder={attachment ? "Tanyakan sesuatu tentang lampiran ini…" : "Tanya Momo, tempel tautan YouTube, atau lampirkan foto/PDF/video…"}
+          onAttach={() => fileInputRef.current?.click()}
           sources={[
+            {
+              key: "attach-media",
+              name: "Lampirkan Foto / PDF / Video",
+              description: "Foto soal, dokumen PDF/Word/PPT, atau video pendek",
+              icon: <Paperclip size={16} />,
+              attach: true,
+            },
             { key: "computer-use", name: "Computer Use", description: browserEnabled ? browserSelected ? "Aktif · klik untuk menonaktifkan" : "Lihat AI bekerja secara langsung" : "Belum tersedia untuk akun ini", icon: <Monitor color="#8253d4" size={20} />, action: () => {
               if (agent.busy) return;
               if (!browserEnabled) { setError("Computer Use belum diaktifkan untuk akun ini."); return; }
@@ -355,6 +510,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
           onSend={(prompt, options) => { void send(prompt, noteId, undefined, undefined, undefined, options.connector); }} onStop={agent.stop}
           voiceSlot={<SpeechInput userId={getUserId()} disabled={!loaded || agent.busy} onText={text => setDraft(previous => (previous + " " + text).trim())} onError={setMicError} />}
         />
+        <AiDisclaimer />
       </div>
     </footer>
   </main><AiCallModal open={call !== null} onClose={() => setCall(null)} chat studyContext={call?.context} initialVideo={call?.video} /></div>;

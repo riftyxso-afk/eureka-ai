@@ -66,7 +66,7 @@ test("buildSystemPrompt integrates accuracy guidelines and does not falsely apol
     language: "Bahasa Indonesia",
   });
 
-  assert.match(system, /PEDOMAN AKURASI & KETEPATAN JAWABAN/);
+  assert.match(system, /PEDOMAN AKURASI & ANTI-HALUSINASI KETAT/);
   assert.ok(!system.includes("pencarian materi tidak menemukan potongan yang cocok. Beri tahu user secara sopan"));
   assert.match(system, /JANGAN membungkus jawaban tanya-jawab biasa/);
 });
@@ -101,6 +101,9 @@ test("core tutoring routes use calibrated low temperatures (<= 0.35) and accurac
     "app/api/notes/[id]/bab/[chapterId]/ask/route.ts",
   ]) {
     const src = fs.readFileSync(route, "utf8");
-    assert.ok(src.includes("compactAccuracyRule"), `${route} must include compactAccuracyRule`);
+    assert.ok(
+      src.includes("accuracyGuidelines") || src.includes("compactAccuracyRule"),
+      `${route} must include accuracyGuidelines or compactAccuracyRule`
+    );
   }
 });

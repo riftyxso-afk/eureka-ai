@@ -19,6 +19,7 @@ import {
   prepareChatAttachment,
 } from "@/lib/assistant/prepareChatAttachment";
 import DocumentLogo from "@/components/ui/DocumentLogo";
+import AiDisclaimer from "@/components/ui/AiDisclaimer";
 import type { ChatAttachment } from "@/lib/assistant/types";
 import PromptBar from "@/components/asisten/reactbits/PromptBar";
 import MomoCompanion from "@/components/asisten/MomoCompanion";
@@ -410,6 +411,7 @@ export default function DashboardV2() {
         {openingChat && <p className="dv2-chat-opening" role="status">Membuka percakapan…</p>}
         </>}
         </div>
+        {!generation.job && <AiDisclaimer />}
         {clientNow && !openingChat && !generation.busy && (greeting.primaryAction || greeting.secondaryAction) && (
           <div className="dv2-agentic-actions" aria-label="Rekomendasi langkah belajar">
             {greeting.primaryAction && (

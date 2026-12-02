@@ -745,3 +745,4 @@
 }
 .eureka-brand-mark{display:inline-block!important;width:32px!important;height:32px!important;flex:none;vertical-align:middle;border-radius:9px;margin-inline-end:8px;object-fit:contain}
 .v2-drawer-brand strong{display:flex;align-items:center}.eureka-sidebar-brand:has(.eureka-brand-mark){display:flex;align-items:center}.momo-sidebar-brand .eureka-brand-mark{width:28px!important;height:28px!important}
+.ai-prompt-disclaimer{margin:6px auto 0;max-width:760px;text-align:center;font-size:11px;line-height:1.4;font-weight:500;color:var(--v2-muted,rgb(var(--clay-muted)));opacity:.78;user-select:none}

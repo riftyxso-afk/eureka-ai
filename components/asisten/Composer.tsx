@@ -1,5 +1,6 @@
 "use client";
 import DocumentLogo from "@/components/ui/DocumentLogo";
+import AiDisclaimer from "@/components/ui/AiDisclaimer";
 import { connectorForPrompt } from "@/lib/connectors/intent";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -703,6 +704,7 @@ export default function Composer({
           voiceSlot={speechInput}
         />
         {showMultiAgentToggle && <button type="button" className="eureka-prompt-multi" aria-pressed={isPremium && multiAgentOn} onClick={() => isPremium ? onMultiAgentToggle?.(!multiAgentOn) : router.push("/dashboard-v2/pricing")}>Multi Agent: {!planLoading && !isPremium ? "Pro" : multiAgentOn ? "Aktif" : "Nonaktif"}</button>}
+        <AiDisclaimer />
       </div>
     );
   }
@@ -1183,6 +1185,7 @@ export default function Composer({
             )}
           </AnimatePresence>
         </div>
+        <AiDisclaimer />
       </div>
 
     </div>
