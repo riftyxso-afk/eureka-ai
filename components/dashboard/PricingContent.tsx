@@ -56,7 +56,7 @@ export default function PricingContent({ v2 = false }: { v2?: boolean }) {
     ? ["Tanya Momo AI chat (up to 25 messages/day)", "Generate up to 5 AI notes/month + editor & mindmap", "Quizzes, flashcards & comprehension practice", "All curated courses & lesson progress", "Study schedule, tasks, exams & missions", "Friend sharing, note collaboration & Meet rooms"]
     : ["Chat Tanya Momo (hingga 25 pesan/hari)", "Buat 5 catatan AI/bulan + editor & mindmap", "Kuis, kartu hafalan & uji pemahaman", "Seluruh katalog kursus kurasi", "Jadwal belajar, tugas, ujian & misi", "Kolaborasi catatan, papan tulis & ruang teman"];
   const router = useRouter();
-  const { isPremium, tier, premiumUntil, freeAccessUntil, welcomeTrialUntil, loading, refresh } = usePremium();
+  const { isPremium, tier, premiumUntil, freeAccessUntil, welcomeTrialUntil, testingOpenAccess, loading, refresh } = usePremium();
   const [signedIn, setSignedIn] = useState(false);
   const [history, setHistory] = useState<PaymentHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -390,7 +390,15 @@ export default function PricingContent({ v2 = false }: { v2?: boolean }) {
             </li>)}
           </ul>
           <section className="pro-checkout" aria-label={p.proMonthly}>
-            {welcomeTrialUntil ? <>
+            {testingOpenAccess ? <>
+              <h2>{en ? "All Eureka Pro features are free during testing" : "Semua fitur Eureka Pro terbuka gratis"}</h2>
+              <p className="pro-payment-note">
+                {en
+                  ? "Eureka is currently in open testing — every signed-in account has full Pro access at no cost."
+                  : "Eureka sedang dalam tahap testing — seluruh pengguna yang masuk otomatis mendapat akses penuh semua fitur Pro secara gratis."}
+              </p>
+              <Link className="pro-gradient-cta" href="/dashboard-v2">{en ? "Start learning" : "Mulai belajar"}<ArrowRight size={17} aria-hidden="true" /></Link>
+            </> : welcomeTrialUntil ? <>
               <h2>{en ? "Your Pro trial is active" : "Trial Eureka Pro aktif"}</h2>
               <p className="pro-payment-note">{en ? "Free access until" : "Akses gratis sampai"} {formatDate(welcomeTrialUntil)}.</p>
               <Link className="pro-gradient-cta" href="/dashboard-v2">{en ? "Start learning" : "Mulai belajar"}<ArrowRight size={17} aria-hidden="true" /></Link>

@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/supabase/admin";
 import { buildProfileMarkdown } from "@/lib/profile";
 import { requireAuth } from "@/lib/assistant/auth";
-import { ensureWelcomeProTrial } from "@/lib/premium";
+import { ensureWelcomeProTrial, isTestingProForAllEnabled } from "@/lib/premium";
 import type { OnboardingAnalysis } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -45,10 +45,13 @@ async function loadProfile(userId: string): Promise<ProfileRow | null> {
 function toPayload(row: ProfileRow) {
   const profileData = (row.profile_data ?? {}) as Record<string, unknown>;
   const untilMs = row.premium_until ? Date.parse(row.premium_until) : 0;
-  const activePro = row.is_premium === true && (!row.premium_until || (Number.isFinite(untilMs) && untilMs > Date.now()));
-  const computedPlan = activePro
+  const storedPro = row.is_premium === true && (!row.premium_until || (Number.isFinite(untilMs) && untilMs > Date.now()));
+  const activePro = storedPro || isTestingProForAllEnabled();
+  const computedPlan = storedPro
     ? (row.premium_tier === "trial" ? "trial" : "pro")
-    : (typeof profileData.plan === "string" ? profileData.plan : "free");
+    : activePro
+      ? "trial"
+      : (typeof profileData.plan === "string" ? profileData.plan : "free");
   return {
     id: row.id,
     name: row.name ?? "",

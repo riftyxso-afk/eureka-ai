@@ -16,6 +16,7 @@ export interface PremiumStatus {
   premiumUntil: string | null;
   freeAccessUntil?: string;
   welcomeTrialUntil?: string;
+  testingOpenAccess?: boolean;
 }
 
 const EMPTY: PremiumStatus = { isPremium: false, tier: null, premiumUntil: null };
@@ -87,6 +88,7 @@ function loadForUser(userId: string | null, force = false): Promise<void> {
         premiumUntil: data.premiumUntil ?? null,
         freeAccessUntil: data.freeAccessUntil,
         welcomeTrialUntil: data.welcomeTrialUntil,
+        testingOpenAccess: data.testingOpenAccess === true ? true : undefined,
       };
       verified = true;
       publish(status, false);

@@ -29,7 +29,12 @@ export async function POST(req: NextRequest) {
   const client = db();
   const discountCode = typeof body?.discountCode === "string" ? body.discountCode.trim() : "";
   try {
-    const { freeAccessUntil, welcomeTrialUntil } = await getPremiumStatus(auth.userId);
+    const { freeAccessUntil, welcomeTrialUntil, testingOpenAccess } = await getPremiumStatus(auth.userId);
+    if (testingOpenAccess) {
+      return NextResponse.json({
+        error: "Semua fitur Eureka Pro sedang dibuka gratis selama masa testing.",
+      }, { status: 409 });
+    }
     if (freeAccessUntil || welcomeTrialUntil) {
       return NextResponse.json({
         error: "Akses Pro gratis masih aktif di akunmu.",

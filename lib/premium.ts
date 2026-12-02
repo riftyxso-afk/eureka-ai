@@ -1,6 +1,6 @@
 /** Server-side Eureka Pro entitlement. */
 import { db } from "./supabase/admin";
-import { getFreeProUntil, getWelcomeProUntil } from "./free-pro-period";
+import { getFreeProUntil, getWelcomeProUntil, TESTING_PRO_FOR_ALL } from "./free-pro-period";
 
 export type PremiumTier = "promo" | "normal" | "trial" | null;
 
@@ -10,6 +10,7 @@ export interface PremiumStatus {
   premiumUntil: string | null;
   freeAccessUntil?: string;
   welcomeTrialUntil?: string;
+  testingOpenAccess?: boolean;
 }
 
 export type PremiumFeature =
@@ -253,12 +254,25 @@ export async function getSubscriptionStatus(userId: string): Promise<PremiumStat
   return readSubscriptionStatus(userId, false);
 }
 
-/** Feature access includes the welcome trial and the shared free period. */
+/** True bila sakelar buka-semua-Pro tahap testing sedang aktif (bisa di-override env). */
+export function isTestingProForAllEnabled(): boolean {
+  if (process.env.EUREKA_TESTING_PRO_ALL === "false") return false;
+  if (process.env.EUREKA_TESTING_PRO_ALL === "true") return true;
+  return Boolean(TESTING_PRO_FOR_ALL);
+}
+
+/** Feature access includes the welcome trial, testing open access, and the shared free period. */
 export async function getPremiumStatus(userId: string): Promise<PremiumStatus> {
   if (!userId) return NOT_CONFIGURED;
   if (isDevAllAccessEnabled()) return { isPremium: true, tier: "normal", premiumUntil: null };
 
   const subscription = await readSubscriptionStatus(userId, true);
+  if (isTestingProForAllEnabled()) {
+    return subscription.isPremium
+      ? { ...subscription, testingOpenAccess: true }
+      : { isPremium: true, tier: "trial", premiumUntil: null, testingOpenAccess: true };
+  }
+
   const freeAccessUntil = getFreeProUntil();
   if (!freeAccessUntil) return subscription;
 
@@ -270,7 +284,7 @@ export async function getPremiumStatus(userId: string): Promise<PremiumStatus> {
 /** Feature gates already hold a verified Supabase session, including its signup time. */
 export async function hasPremiumAccess(account: { userId: string; createdAt?: string }): Promise<boolean> {
   if (!account.userId) return false;
-  if (isDevAllAccessEnabled() || getFreeProUntil() || getWelcomeProUntil(account.createdAt)) return true;
+  if (isDevAllAccessEnabled() || isTestingProForAllEnabled() || getFreeProUntil() || getWelcomeProUntil(account.createdAt)) return true;
   return (await getSubscriptionStatus(account.userId)).isPremium;
 }
 

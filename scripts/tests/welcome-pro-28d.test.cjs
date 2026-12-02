@@ -129,6 +129,35 @@ test("ensureWelcomeProTrial excludes older accounts created before WELCOME_PRO_S
   assert.equal(updated, false);
 });
 
+test("TESTING_PRO_FOR_ALL opens all Pro features for existing Free accounts without altering DB rows", async () => {
+  const fakeDb = {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: {
+              id: "u-old-free",
+              is_premium: false,
+              premium_tier: null,
+              premium_until: null,
+              trial_claimed_at: null,
+              created_at: "2025-01-01T00:00:00.000Z",
+            },
+            error: null,
+          }),
+        }),
+      }),
+    }),
+  };
+  const { getPremiumStatus, hasPremiumAccess, TESTING_PRO_FOR_ALL } = loadPremiumWithDb(fakeDb);
+  assert.equal(TESTING_PRO_FOR_ALL, true);
+  assert.equal((await getPremiumStatus("")).isPremium, false);
+  const status = await getPremiumStatus("u-old-free");
+  assert.equal(status.isPremium, true);
+  assert.equal(status.testingOpenAccess, true);
+  assert.equal(await hasPremiumAccess({ userId: "u-old-free", createdAt: "2025-01-01T00:00:00.000Z" }), true);
+});
+
 test("register, login, status, history, profile, and DB trigger all enforce 28-day Welcome Pro", () => {
   const patchSql = fs.readFileSync("supabase_patch_032_welcome_pro_28d.sql", "utf8");
   assert.match(patchSql, /INTERVAL '28 days'/i);

@@ -1,3 +1,10 @@
+/**
+ * Sakelar tahap testing: saat `true`, SEMUA user yang login (termasuk akun Free lama)
+ * otomatis mendapat akses penuh fitur Eureka Pro tanpa mengubah data langganan di DB.
+ * Ubah kembali ke `false` saat tahap testing selesai untuk mengaktifkan ulang pembagian Free vs Pro.
+ */
+export const TESTING_PRO_FOR_ALL = true;
+
 // One seven-day period shared by existing and newly registered accounts.
 export const FREE_PRO_START = "2026-11-11T01:50:00.000Z";
 const start = Date.parse(FREE_PRO_START);
