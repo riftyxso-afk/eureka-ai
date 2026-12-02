@@ -9,6 +9,7 @@ export interface PromptBarProps {
   modelCreditLabel?: string;
   efforts?: string[]; defaultEffort?: string; onEffortChange?: (effort: string) => void; busy?: boolean;
   clearOnSend?: boolean;
+  hasExternalAttachment?: boolean;
   connectors?: boolean;
   onModelMenuHeightChange?: (height: number) => void;
   onSend?: (text: string, options: { attachments: string[]; model?: PromptModel; effort: string; connector?: string }) => void;

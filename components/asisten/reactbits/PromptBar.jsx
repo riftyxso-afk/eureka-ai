@@ -140,6 +140,7 @@ export default function PromptBar({
   modelCreditLabel,
   busy = false,
   clearOnSend = true,
+  hasExternalAttachment = false,
   onSend,
   onStop,
   connectors = true,
@@ -219,7 +220,7 @@ export default function PromptBar({
       ? commands.filter(command => command.name.replace(/^\//, '').toLowerCase().startsWith(query))
       : open === 'model' ? models : [];
   const cursor = Math.min(active, Math.max(0, list.length - 1));
-  const canSend = !disabled && (draft.trim().length > 0 || attachments.length > 0);
+  const canSend = !disabled && (draft.trim().length > 0 || attachments.length > 0 || hasExternalAttachment);
   const armed = busy || canSend;
   const level = efforts[effortIndex] ?? '';
   const maxed = efforts.length > 1 && effortIndex === efforts.length - 1;

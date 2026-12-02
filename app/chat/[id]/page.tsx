@@ -7,8 +7,8 @@ import { useAssistantChat } from "@/lib/assistant/useAssistantChat";
 import { useAssistantSuggestions } from "@/lib/assistant/useAssistantSuggestions";
 import { getUserId } from "@/lib/identity";
 import {
-  PENDING_PROMPT_KEY,
-  type PendingPrompt,
+  clearPendingPrompt,
+  readPendingPrompt,
 } from "@/lib/assistant/pendingPrompt";
 import { detectNoteIntent } from "@/lib/assistant/noteIntent";
 import { detectImageIntent } from "@/lib/assistant/imageIntent";
@@ -81,6 +81,7 @@ export default function ChatPage() {
   // di sini karena useState initializer bisa jalan dua kali di StrictMode.
   const [initialSend] = useState<{
     question: string;
+    connector?: string;
     mentions: string[];
     webSearch?: boolean;
     attachment?: ChatAttachment | null;
@@ -88,10 +89,8 @@ export default function ChatPage() {
     model?: string;
   } | null>(() => {
     try {
-      const raw = sessionStorage.getItem(PENDING_PROMPT_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as PendingPrompt;
-      if (!parsed.prompt || (parsed.sessionId && parsed.sessionId !== sessionId)) return null;
+      const parsed = readPendingPrompt(sessionId);
+      if (!parsed || !parsed.prompt) return null;
       return {
         question: parsed.prompt,
         connector: parsed.connector,
@@ -120,9 +119,9 @@ export default function ChatPage() {
   const [activeArtifactId, setActiveArtifactId] = useState<string | null>(null);
   const [initialPending, setInitialPending] = useState(!!initialSend);
 
-  // Hapus dari sessionStorage setelah dibaca (efek, aman untuk StrictMode).
+  // Hapus dari handoff setelah dibaca (efek, aman untuk StrictMode).
   useEffect(() => {
-    if (initialSend) sessionStorage.removeItem(PENDING_PROMPT_KEY);
+    if (initialSend) clearPendingPrompt();
   }, [initialSend]);
 
   const [notePrompt, setNotePrompt] = useState<string | null>(null);
@@ -403,7 +402,7 @@ export default function ChatPage() {
         <div className="chat-session-messages min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-3.5 py-5 sm:px-6 sm:py-6">
           {initialSend && (initialPending || chat.loading || chat.sending) && chat.renderedMessages.length === 0 && !chat.hasError && !chat.clarification ? (
             <div className="mx-auto w-full max-w-3xl space-y-4">
-              <MessageBubble message={{ id: "pending-user", sessionId, role: "user", content: initialSend.question, mentions: initialSend.mentions, sources: [], model: null, createdAt: new Date().toISOString() }} />
+              <MessageBubble message={{ id: "pending-user", sessionId, role: "user", content: initialSend.question, mentions: initialSend.mentions, sources: [], model: null, attachmentName: initialSend.attachment?.filename ?? null, createdAt: new Date().toISOString() }} />
               {chat.streaming.webStage && !chat.streaming.toolCalls.length
                 ? <WebSearchPipeline stage={chat.streaming.webStage} results={chat.streaming.webResults} query={chat.streaming.webQuery} notice={chat.streaming.webNotice} />
                 : <ResponseActivity stage={chat.streaming.activity} thinking={chat.streaming.thinking} toolCalls={chat.streaming.toolCalls} />}
@@ -615,7 +614,7 @@ export default function ChatPage() {
               setImageNonce((n) => n + 1);
               return;
             }
-            if (!input.connector && detectNoteIntent(input.question).isNoteRequest && !chat.loop.toggleOn) {
+            if (!input.connector && !input.attachment && detectNoteIntent(input.question).isNoteRequest && !chat.loop.toggleOn) {
               // Topik yang sedang dibahas di chat ikut jadi materi catatan —
               // hanya untuk beta tester (akses lewat /join). Non-beta tetap
               // bisa buat catatan seperti biasa (tanpa konteks percakapan).

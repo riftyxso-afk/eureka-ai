@@ -685,6 +685,7 @@ export default function Composer({
         <input ref={fileInputRef} type="file" accept={ACCEPTED_TYPES} onChange={handleFileChange} className="hidden" data-testid="asisten-file-input" />
         <PromptBar
           onModelMenuHeightChange={onModelMenuHeightChange}
+          hasExternalAttachment={Boolean(attachment)}
           value={text} onDraftChange={setText} disabled={disabled} busy={sending} placeholder={placeholder ?? "Tanya Eureka apa saja…"}
           sources={sources} commands={[{ key: "quiz", name: "/kuis", description: "Buat kuis dari percakapan" }, { key: "cards", name: "/card", description: "Buat kartu hafalan" }]}
           models={models} defaultModel={initialModel ?? "auto"} efforts={["Kilat", "Seimbang", "Mendalam"]} defaultEffort={initialMomoMode === "fast" ? "Kilat" : initialMomoMode === "deep" ? "Mendalam" : "Seimbang"}
@@ -692,8 +693,9 @@ export default function Composer({
           onEffortChange={(effort) => onMomoModeChange?.(effort === "Kilat" ? "fast" : effort === "Mendalam" ? "deep" : "normal")}
           onSourcesOpen={() => setMentionOpen(true)} onAttach={() => fileInputRef.current?.click()}
           onSourceSelect={(source) => { if (source.key.startsWith("note:")) setMentionIds((ids) => [...new Set([...ids, source.key.slice(5)])]); setMentionOpen(false); }}
-          onSend={(question, options) => {
-            if (!question.trim() || disabled || sending) return;
+          onSend={(rawQuestion, options) => {
+            const question = rawQuestion.trim() || (attachment ? (attachment.mimeType.startsWith("image/") ? "Tolong jelaskan isi gambar ini." : "Tolong ringkas dan jelaskan isi dokumen ini.") : "");
+            if (!question || disabled || sending) return;
             onSend({ question, connector: options.connector, mentions: mentionIds, attachment: attachment ?? null, model: options.model && !options.model.disabled && options.model.key !== "auto" ? options.model.key : undefined, speedMode: options.effort === "Kilat" ? "fast" : options.effort === "Mendalam" ? "deep" : "normal", reasoning, solveThenGuide: stgOnce || undefined });
             setMentionIds([]); setAttachment(null); setAttachError(null); setStgOnce(false);
           }}

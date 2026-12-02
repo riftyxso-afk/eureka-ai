@@ -12,8 +12,13 @@ import Globe from "kubai-icons-react/icons/globe";
 import MessageCircle from "kubai-icons-react/icons/message-circle";
 import Trophy from "kubai-icons-react/icons/trophy";
 import Crown from "kubai-icons-react/icons/crown";
-import { ArrowUpRight, PhoneCall, Upload } from "lucide-react";
-import { prepareChatImage } from "@/lib/assistant/prepareChatImage";
+import { ArrowUpRight, PhoneCall, Upload, X } from "lucide-react";
+import {
+  CHAT_ACCEPT_TYPES,
+  isChatImageFile,
+  prepareChatAttachment,
+} from "@/lib/assistant/prepareChatAttachment";
+import DocumentLogo from "@/components/ui/DocumentLogo";
 import type { ChatAttachment } from "@/lib/assistant/types";
 import PromptBar from "@/components/asisten/reactbits/PromptBar";
 import MomoCompanion from "@/components/asisten/MomoCompanion";
@@ -33,7 +38,7 @@ import { usePremium } from "@/lib/usePremium";
 import { getUserId } from "@/lib/identity";
 import { useV2Progress } from "@/components/dashboard/V2Progress";
 import { supabase } from "@/lib/supabase/client";
-import { PENDING_PROMPT_KEY, type PendingPrompt } from "@/lib/assistant/pendingPrompt";
+import { savePendingPrompt, type PendingPrompt } from "@/lib/assistant/pendingPrompt";
 import type { NoteCreatePrefs } from "@/components/note/NoteCreateWizard";
 import { NoteCreateWizardPanel } from "@/components/note/NoteCreateWizard";
 import {
@@ -158,43 +163,58 @@ export default function DashboardV2() {
     window.history.replaceState(null, "", url);
   }
 
-  const [imageAttachment, setImageAttachment] = useState<ChatAttachment | null>(null);
-  const [preparingImage, setPreparingImage] = useState(false);
+  const [chatAttachment, setChatAttachment] = useState<ChatAttachment | null>(null);
+  const [preparingAttachment, setPreparingAttachment] = useState(false);
   const attachmentLock = useRef(false);
 
   async function attach(selected: FileList | null) {
     if (!selected?.length || generation.busy || chatLock.current) return;
     if (attachmentLock.current) return;
     const incoming = Array.from(selected);
-    const images = incoming.filter(file => file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|heic|heif)$/i.test(file.name));
-    if (images.length) {
-      if (files.length) { setInputError("Hapus dokumen sebelum melampirkan gambar untuk chat."); return; }
-      if (images.length !== 1 || incoming.length !== 1) { setInputError("Lampirkan satu gambar untuk setiap pesan."); return; }
-      attachmentLock.current = true; setPreparingImage(true); setInputError("");
+
+    // Di mode Chat (`ask`), lampiran foto maupun dokumen (PDF, Word, PPT, Excel, teks)
+    // TETAP berada di mode Chat — tidak otomatis pindah ke mode Note.
+    if (mode === "ask") {
+      if (incoming.length !== 1) {
+        setInputError("Lampirkan satu foto atau dokumen untuk setiap pesan chat.");
+        return;
+      }
+      attachmentLock.current = true;
+      setPreparingAttachment(true);
+      setInputError("");
       try {
-        const attachment = await prepareChatImage(images[0]);
-        setImageAttachment(attachment); setMode("ask");
-        if (!draft.trim()) setDraft("Tolong jelaskan isi gambar ini.");
-      } catch (error) { setInputError(error instanceof Error ? error.message : "Gambar belum dapat dilampirkan."); }
-      finally { attachmentLock.current = false; setPreparingImage(false); }
+        const attachment = await prepareChatAttachment(incoming[0]);
+        setChatAttachment(attachment);
+      } catch (error) {
+        setInputError(error instanceof Error ? error.message : "File belum dapat dilampirkan.");
+      } finally {
+        attachmentLock.current = false;
+        setPreparingAttachment(false);
+      }
       return;
     }
-    if (imageAttachment) { setInputError("Hapus gambar sebelum melampirkan dokumen untuk catatan."); return; }
+
+    // Di mode Note (`note`), lampiran dokumen/audio/video disiapkan untuk pembuatan catatan.
+    const images = incoming.filter(isChatImageFile);
+    if (images.length) {
+      setInputError("Lampiran foto hanya didukung di mode Chat. Pindah ke tab Chat untuk menanyakan gambar.");
+      return;
+    }
     if (files.length + incoming.length > 5) { setInputError("Lampirkan maksimal 5 file."); return; }
     if (incoming.some(file => !file.size || file.size > 4 * 1024 * 1024)) { setInputError("Setiap file harus berisi materi dan berukuran maksimal 4 MB."); return; }
     if (incoming.some(file => !/\.(pdf|doc|docx|ppt|pptx|xlsx|xls|csv|txt|md|rtf|odt|mp3|wav|m4a|ogg|flac|aac|mp4|webm|mov)$/i.test(file.name))) { setInputError("Gunakan dokumen PDF/Office/teks, audio, atau video yang didukung."); return; }
-    setMode("note");
     setFiles(previous => [...previous, ...incoming]); setInputError("");
     if (!draft.trim()) setDraft("Buat catatan lengkap dari materi terlampir.");
   }
   function chooseNotePrompt(value: string) {
     if (generation.busy || chatLock.current) return;
     setMode("note");
+    setChatAttachment(null);
     setInputError("");
     setDraft(value);
   }
   async function askMomo(question: string, connector?: string) {
-    if ((!question && !imageAttachment) || chatLock.current || attachmentLock.current) return;
+    if ((!question && !chatAttachment) || chatLock.current || attachmentLock.current) return;
     chatLock.current = true;
     setOpeningChat(true);
     setInputError("");
@@ -210,14 +230,17 @@ export default function DashboardV2() {
       if (!response.ok || typeof data.session?.id !== "string") {
         throw new Error(data.error || "Percakapan belum bisa dibuat.");
       }
+      const defaultAttachPrompt = chatAttachment?.mimeType.startsWith("image/")
+        ? "Tolong jelaskan isi gambar ini."
+        : "Tolong ringkas dan jelaskan isi dokumen ini.";
       const pending: PendingPrompt = {
-        prompt: question || "Tolong jelaskan isi gambar ini.",
+        prompt: question || defaultAttachPrompt,
         connector,
-        attachment: imageAttachment,
+        attachment: chatAttachment,
         sessionId: data.session.id,
         speedMode: effort === "Kilat" ? "fast" : effort === "Mendalam" ? "deep" : "normal",
       };
-      sessionStorage.setItem(PENDING_PROMPT_KEY, JSON.stringify(pending));
+      savePendingPrompt(pending);
       router.push(`/dashboard-v2/tanya-momo/${encodeURIComponent(data.session.id)}`);
     } catch (error) {
       chatLock.current = false;
@@ -278,7 +301,6 @@ export default function DashboardV2() {
       void askMomo(text.trim(), options.connector);
       return;
     }
-    if (imageAttachment) { void askMomo(text.trim()); return; }
     if (mode === "ask") { void askMomo(text.trim()); return; }
     if (files.length) { setInputError(""); setNoteRequest({ prompt: text.trim() || "Buat catatan dari materi terlampir", files: [...files] }); return; }
     if (text.trim().length < 10) { setInputError("Ceritakan topikmu sedikit lebih lengkap, minimal 10 karakter."); return; }
@@ -319,13 +341,37 @@ export default function DashboardV2() {
         </div>
         <div className="dv2-compose-area">
           {generation.job ? <PromptNoteProgress generation={generation} /> : <>
-          {imageAttachment && <div className="mb-3 flex items-center gap-3 rounded-xl p-2" aria-label="Gambar terlampir"><img src={imageAttachment.dataUrl} alt="Preview lampiran" className="h-16 w-16 rounded-lg object-cover" /><span className="min-w-0 flex-1 truncate text-sm">{imageAttachment.filename}</span><button type="button" disabled={openingChat} aria-label="Hapus gambar" onClick={() => setImageAttachment(null)}>Hapus</button></div>}
-          {preparingImage && <p role="status" className="mb-2 text-sm">Menyiapkan gambar...</p>}
+          {mode === "ask" && chatAttachment && (
+            <div className="mb-3 flex items-center gap-3 rounded-xl border border-[var(--composer-border)] bg-[var(--v2-popover)] px-3 py-2" aria-label="Lampiran chat">
+              {chatAttachment.mimeType.startsWith("image/") ? (
+                <img src={chatAttachment.dataUrl} alt="Preview lampiran" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+              ) : (
+                <span className="dv2-attachment-logo" aria-hidden="true">
+                  <DocumentLogo name={chatAttachment.filename} />
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-[var(--v2-ink)]" title={chatAttachment.filename}>{chatAttachment.filename}</p>
+                <p className="text-xs text-[var(--v2-muted)]">Dilampirkan untuk chat · tidak membuat catatan</p>
+              </div>
+              <button
+                type="button"
+                disabled={openingChat}
+                aria-label="Hapus lampiran"
+                title="Hapus lampiran"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[var(--v2-muted)] hover:text-[var(--v2-ink)]"
+                onClick={() => setChatAttachment(null)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
+          {preparingAttachment && <p role="status" className="mb-2 text-sm">Menyiapkan lampiran…</p>}
           {mode === "note" && files.length > 0 && <DocumentAttachments files={files} onRemove={removeAttachment} />}
           <div className="dv2-prompt">
-            <PromptBar clearOnSend={false} value={draft} onDraftChange={setDraft}
-              placeholder={mode === "ask" ? "Tanya Momo apa saja…" : "Tulis topik atau tempel tautan materi…"}
-              onSend={submit} disabled={openingChat || preparingImage} background="transparent" color="var(--v2-ink)"
+            <PromptBar clearOnSend={false} hasExternalAttachment={mode === "ask" ? Boolean(chatAttachment) : files.length > 0} value={draft} onDraftChange={setDraft}
+              placeholder={mode === "ask" ? (chatAttachment ? "Tanyakan sesuatu tentang file ini…" : "Tanya Momo apa saja…") : "Tulis topik atau tempel tautan materi…"}
+              onSend={submit} disabled={openingChat || preparingAttachment} background="transparent" color="var(--v2-ink)"
               menuBackground="var(--v2-popover)" sparkColor="transparent" width={880}
               models={[]} efforts={["Kilat", "Seimbang", "Mendalam"]} defaultEffort={effort}
               onEffortChange={setEffort} commands={[]}
@@ -334,7 +380,7 @@ export default function DashboardV2() {
                 <button type="button" aria-pressed={mode === "ask"} disabled={openingChat}
                   onClick={() => { setMode("ask"); setInputError(""); }}>Chat</button>
                 <button type="button" aria-pressed={mode === "note"} disabled={openingChat}
-                  onClick={() => { setMode("note"); setImageAttachment(null); setInputError(""); }}>Note</button>
+                  onClick={() => { setMode("note"); setChatAttachment(null); setInputError(""); }}>Note</button>
               </div>}
               voiceSlot={<SpeechInput userId={getUserId()} disabled={openingChat || generation.busy}
                   onText={text => { setInputError(""); setDraft(previous => previous + (previous && !/\s$/.test(previous) ? " " : "") + text); }}
@@ -347,7 +393,12 @@ export default function DashboardV2() {
                   icon: <PhoneCall size={16} />,
                   action: () => isPremium ? setCallOpen("default") : router.push("/dashboard-v2/pricing"),
                 }] : []),
-                { key: "upload", name: "Unggah materi", description: "Foto, dokumen, slide, atau audio", icon: <Upload size={16} /> },
+                {
+                  key: "upload",
+                  name: mode === "ask" ? "Lampirkan file ke chat" : "Unggah materi",
+                  description: mode === "ask" ? "Foto, PDF, Word, Excel, atau teks untuk ditanyakan" : "PDF, dokumen, slide, audio, atau video untuk catatan",
+                  icon: <Upload size={16} />,
+                },
                 { key: "web", name: "Tautan web", description: "Ringkas artikel menjadi catatan", icon: <Globe trigger="none" size={16} /> },
                 { key: "youtube", name: "YouTube", description: "Pelajari isi video", icon: <span className="dv2-youtube-logo" aria-hidden="true" /> },
               ]}
@@ -391,6 +442,14 @@ export default function DashboardV2() {
     <CourseIntroBanner paused={Boolean(callOpen || openingChat || generation.busy || workspace === "study")} />
     {isPremium && <CallIntroBanner paused={Boolean(callOpen || openingChat || generation.busy || workspace === "study")} onTry={() => setCallOpen("chat")} />}
     <AiCallModal open={callOpen !== null} chat={callOpen === "chat"} onClose={() => setCallOpen(null)} />
-    <input ref={fileInput} className="sr-only" type="file" multiple aria-label="Lampirkan materi belajar" accept="image/*,.pdf,.doc,.docx,.ppt,.pptx,.xlsx,.xls,.csv,.txt,.md,.rtf,.odt,.mp3,.wav,.m4a,.ogg,.flac,.aac,.mp4,.webm,.mov" onChange={event => { attach(event.target.files); event.target.value = ""; }} />
+    <input
+      ref={fileInput}
+      className="sr-only"
+      type="file"
+      multiple={mode === "note"}
+      aria-label={mode === "ask" ? "Lampirkan file untuk chat" : "Lampirkan materi catatan"}
+      accept={mode === "ask" ? CHAT_ACCEPT_TYPES : ".pdf,.doc,.docx,.ppt,.pptx,.xlsx,.xls,.csv,.txt,.md,.rtf,.odt,.mp3,.wav,.m4a,.ogg,.flac,.aac,.mp4,.webm,.mov"}
+      onChange={event => { void attach(event.target.files); event.target.value = ""; }}
+    />
   </div>;
 }

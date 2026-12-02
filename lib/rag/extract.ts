@@ -162,8 +162,8 @@ export async function extractTextFromFile(
   const safeBase = path.basename(filename || "document");
   const title = safeBase.replace(/\.[^.]+$/, "") || "Dokumen";
 
-  // Plain text: baca langsung tanpa library
-  if (/\.txt$/i.test(filename)) {
+  // Plain text / markdown / csv: baca langsung tanpa officeparser
+  if (/\.(txt|md|csv)$/i.test(filename)) {
     const text = buffer.toString("utf-8").trim();
     if (!text) throw new Error("File teks kosong.");
     return { text, title };
