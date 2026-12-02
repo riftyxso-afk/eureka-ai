@@ -299,7 +299,7 @@ export default function PromptBar({
     const parts = [];
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = Math.min(1.5, window.devicePixelRatio || 1);
       w = rect.width;
       h = rect.height;
       canvas.width = Math.round(w * dpr);
@@ -319,6 +319,11 @@ export default function PromptBar({
       });
     };
     const tick = now => {
+      if (document.hidden || document.documentElement.classList.contains('v2-drawer-open')) {
+        last = now;
+        raf = requestAnimationFrame(tick);
+        return;
+      }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const typed = typing.current;
@@ -332,14 +337,12 @@ export default function PromptBar({
       const energy = typed.energy * gain;
       speed += (1 + energy * 6 - speed) * (1 - Math.exp(-dt / 0.15));
       due += dt;
-      while (due > 0.14) {
-        due -= 0.14;
-        if (parts.length < 30) spawn(false);
+      while (due > 0.18) {
+        due -= 0.18;
+        if (parts.length < 20) spawn(false);
       }
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = sparkColor;
-      ctx.shadowColor = sparkColor;
-      ctx.shadowBlur = 6 + energy * 10 + pulse * 6;
       for (let i = parts.length - 1; i >= 0; i -= 1) {
         const p = parts[i];
         p.life += dt;

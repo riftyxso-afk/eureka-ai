@@ -3,7 +3,7 @@
 .sr-breadcrumb { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px; font-weight:750; color:var(--v2-muted); flex:1; }
 .sr-topbar > .dv2-version { margin-left:auto; white-space:nowrap; }
 .sr-layout { display:grid; grid-template-columns:110px minmax(0,1fr); }
-.sr-nav { display:flex; flex-direction:column; align-items:stretch; gap:8px; padding:26px 10px; position:sticky; top:0; height:calc(100dvh - 76px); overflow-y:auto; }
+.sr-nav { display:flex; flex-direction:column; align-items:stretch; gap:8px; padding:26px 10px; position:sticky; top:0; height:calc(100dvh - 76px); overflow-y:auto; overscroll-behavior:contain; contain:layout style paint; -webkit-overflow-scrolling:touch; }
 .sr-nav button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; min-height:65px; border:0; border-radius:12px; background:none; color:var(--v2-muted); font-size:10px; font-weight:750; padding:8px 4px; }
 .sr-nav button[aria-pressed=true] { background:var(--v2-surface); color:var(--v2-accent); }
 .sr-main { width:100%; max-width:1120px; margin:0 auto; padding:38px 40px 72px; min-width:0; }

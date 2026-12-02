@@ -3,37 +3,39 @@
 
 import Image from "next/image";
 import StudyArt, { type StudyArtName } from "@/components/dashboard/StudyArt";
-import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import Settings from "kubai-icons-react/icons/settings";
-import Menu from "kubai-icons-react/icons/menu";
-import Search from "kubai-icons-react/icons/search";
-import X from "kubai-icons-react/icons/circle-x";
+import {
+  BookOpen,
+  CalendarDays,
+  Crown,
+  Flame,
+  FolderOpen,
+  GraduationCap,
+  Headphones,
+  Layers,
+  LayoutGrid,
+  ListChecks,
+  Menu,
+  MessageCircle,
+  Network,
+  NotebookPen,
+  Search,
+  Settings,
+  StickyNote,
+  Trophy,
+  User,
+  X,
+} from "lucide-react";
 import type { AssistantChatSession } from "@/lib/assistant/types";
-import BookOpen from "kubai-icons-react/icons/book-open";
-import NotebookPen from "kubai-icons-react/icons/notebook-pen";
-import Network from "kubai-icons-react/icons/network";
-import ListChecks from "kubai-icons-react/icons/list-checks";
-import Layers from "kubai-icons-react/icons/layers";
-import FolderOpen from "kubai-icons-react/icons/folder-open";
-import MessageCircle from "kubai-icons-react/icons/message-circle";
-import Headphones from "kubai-icons-react/icons/headphones";
-import StickyNote from "kubai-icons-react/icons/sticky-note";
-import GraduationCap from "kubai-icons-react/icons/graduation-cap";
-import CalendarDays from "kubai-icons-react/icons/calendar-days";
-import Trophy from "kubai-icons-react/icons/trophy";
-import Grid from "kubai-icons-react/icons/grid";
-import Flame from "kubai-icons-react/icons/flame";
-import Crown from "kubai-icons-react/icons/crown";
-import User from "kubai-icons-react/icons/user";
 import { usePremium } from "@/lib/usePremium";
 
 const BASE = "/dashboard-v2";
 const navigation = [
   { group: "Akun", label: "Pengaturan", href: BASE + "/pengaturan", icon: Settings },
   { group: "Belajar", label: "Teman belajar", href: BASE + "/teman", icon: User },
-  { group: "Utama", label: "Beranda", href: BASE, icon: Grid, color: "#e9b13b" },
+  { group: "Utama", label: "Beranda", href: BASE, icon: LayoutGrid, color: "#e9b13b" },
   { group: "Utama", label: "Catatan", href: BASE + "/catatan", icon: NotebookPen },
   { group: "Utama", label: "Tanya Momo", href: BASE + "/tanya-momo", icon: MessageCircle, color: "#f18d5c" },
   { group: "Belajar", label: "Mata Pelajaran", href: BASE + "/mata-pelajaran", icon: BookOpen },
@@ -55,7 +57,13 @@ const navigationGroups = ["Utama", "Belajar", "Progres", "Akun"];
 
 export function V2MenuArt({ index }: { index: number }) {
   const Icon = [BookOpen, NotebookPen, Network, ListChecks, Layers, FolderOpen, MessageCircle, Headphones, StickyNote, Flame, User, Crown][index] ?? BookOpen;
-  return <span className="v2-menu-art" aria-hidden="true"><Icon size="100%" trigger="parent" color={index === 0 || index === 8 ? "#e9b13b" : index === 6 ? "#f18d5c" : "#8253d4"} /></span>;
+  return <span className="v2-menu-art" aria-hidden="true"><Icon size={20} strokeWidth={2.1} color={index === 0 || index === 8 ? "#e9b13b" : index === 6 ? "#f18d5c" : "#8253d4"} /></span>;
+}
+
+function notifyDrawerState(isOpen: boolean) {
+  if (typeof document === "undefined") return;
+  document.documentElement.classList.toggle("v2-drawer-open", isOpen);
+  window.dispatchEvent(new CustomEvent("eureka:dialog-change", { detail: { open: isOpen } }));
 }
 
 export default function V2MobileSidebar({ sections = [], sessions, desktop = false }: {
@@ -69,11 +77,24 @@ export default function V2MobileSidebar({ sections = [], sessions, desktop = fal
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const filter = (label: string) => label.toLowerCase().includes(query.trim().toLowerCase());
-  const links = navigation.filter(item => filter(item.label));
-  const tabs = sections.filter(item => filter(item.label));
-  const history = sessions?.filter(session => filter(session.title || "Percakapan baru"));
-  const showNewChat = sessions !== undefined && filter("Chat baru");
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const groupedLinks = useMemo(() => {
+    const match = (label: string) => !normalizedQuery || label.toLowerCase().includes(normalizedQuery);
+    const links = navigation.filter(item => match(item.label));
+    return navigationGroups
+      .map(label => ({ label, items: links.filter(item => item.group === label) }))
+      .filter(group => group.items.length > 0);
+  }, [normalizedQuery]);
+  const tabs = useMemo(
+    () => sections.filter(item => !normalizedQuery || item.label.toLowerCase().includes(normalizedQuery)),
+    [sections, normalizedQuery]
+  );
+  const history = useMemo(
+    () => sessions?.filter(session => !normalizedQuery || (session.title || "Percakapan baru").toLowerCase().includes(normalizedQuery)),
+    [sessions, normalizedQuery]
+  );
+  const showNewChat = sessions !== undefined && (!normalizedQuery || "chat baru".includes(normalizedQuery));
 
   useEffect(() => {
     if (desktop) return;
@@ -84,7 +105,13 @@ export default function V2MobileSidebar({ sections = [], sessions, desktop = fal
   }, [desktop]);
 
   useEffect(() => {
-    // Listen without an invisible overlay that could block links or scrolling.
+    notifyDrawerState(open);
+    return () => { if (open) notifyDrawerState(false); };
+  }, [open]);
+
+  useEffect(() => {
+    // Passive-only touch gesture detection: never attach non-passive touchmove on document
+    // so native compositor-threaded scrolling stays 60-120fps everywhere.
     let gesture: { x: number; y: number; opening: boolean } | null = null;
     const start = (event: TouchEvent) => {
       if (!window.matchMedia("(max-width: 700px)").matches || event.touches.length !== 1) return;
@@ -97,31 +124,24 @@ export default function V2MobileSidebar({ sections = [], sessions, desktop = fal
       if (!opening && !dialog.current?.contains(target)) return;
       gesture = { x: touch.clientX, y: touch.clientY, opening };
     };
-    const move = (event: TouchEvent) => {
-      if (!gesture || event.touches.length !== 1) { gesture = null; return; }
-      const dx = event.touches[0].clientX - gesture.x;
-      const dy = event.touches[0].clientY - gesture.y;
-      if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx)) { gesture = null; return; }
-      if (Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 1.5 && event.cancelable) event.preventDefault();
-    };
     const end = (event: TouchEvent) => {
       if (!gesture) return;
       const { x, y, opening } = gesture; gesture = null;
       const touch = event.changedTouches[0];
-      if (!touch || Math.abs(touch.clientY - y) > 60) return;
+      if (!touch) return;
       const dx = touch.clientX - x;
+      const dy = Math.abs(touch.clientY - y);
+      if (dy > 50 || Math.abs(dx) < dy * 1.5) return;
       if (opening && dx >= 64) {
         dialog.current?.showModal(); setOpen(true);
       } else if (!opening && dx <= -64) close();
     };
     const cancel = () => { gesture = null; };
     document.addEventListener("touchstart", start, { passive: true });
-    document.addEventListener("touchmove", move, { passive: false });
     document.addEventListener("touchend", end, { passive: true });
     document.addEventListener("touchcancel", cancel, { passive: true });
     return () => {
       document.removeEventListener("touchstart", start);
-      document.removeEventListener("touchmove", move);
       document.removeEventListener("touchend", end);
       document.removeEventListener("touchcancel", cancel);
     };
@@ -157,6 +177,7 @@ export default function V2MobileSidebar({ sections = [], sessions, desktop = fal
         const { right } = event.currentTarget.getBoundingClientRect();
         if (event.clientX >= right) close();
       }}>
+      {open && <>
       <header className="v2-drawer-heading">
         <div className="v2-drawer-brand"><strong id={id + "-title"}><Image src="/icons/momo-192.png" alt="" width={32} height={32} className="eureka-brand-mark" />eureka!</strong><span>Ruang belajarmu</span></div>
         <button type="button" aria-label="Tutup sidebar" onClick={close} autoFocus><X size={20} /></button>
@@ -169,7 +190,7 @@ export default function V2MobileSidebar({ sections = [], sessions, desktop = fal
           <div className="v2-drawer-branch">{tabs.map(item => <button type="button" key={item.id} data-study-tool={item.id} aria-pressed={item.active} onClick={() => { close(); item.select(); }}>{item.label}</button>)}</div>
         </>}
 
-        {navigationGroups.map(label => ({ label, items: links.filter(item => item.group === label) })).map(group => group.items.length > 0 &&
+        {groupedLinks.map(group =>
           <section className="v2-drawer-group" key={group.label} aria-label={group.label}>
             <p className="v2-drawer-label">{group.label}</p>
             {group.items.map(item => {
@@ -179,7 +200,7 @@ export default function V2MobileSidebar({ sections = [], sessions, desktop = fal
               const active = item.href === BASE ? pathname === BASE
                 : !item.href.includes("#") && (pathname === item.href || pathname.startsWith(item.href + "/"));
               return <Link key={item.href} href={item.href} onClick={follow} aria-current={active ? "page" : undefined}>
-                <span className="v2-menu-art" aria-hidden="true">{studyArt ? <StudyArt name={studyArt} /> : <Icon size="100%" trigger="parent" color={item.color ?? "#8253d4"} />}</span><span>{item.label}</span>
+                <span className="v2-menu-art" aria-hidden="true">{studyArt ? <StudyArt name={studyArt} size={24} /> : <Icon size={19} strokeWidth={2.1} color={item.color ?? "#8253d4"} />}</span><span>{item.label}</span>
                 {studyArt && <span className="v2-drawer-pro v2-drawer-beta">Beta</span>}
                 {locked && <span className="v2-drawer-pro">Pro</span>}
                 {active && <span className="v2-drawer-active-dot" aria-hidden="true" />}
@@ -194,8 +215,9 @@ export default function V2MobileSidebar({ sections = [], sessions, desktop = fal
             return <Link key={session.id} href={href} onClick={follow} aria-current={pathname === href ? "page" : undefined}>{session.title || "Percakapan baru"}</Link>;
           })}</div>
         </>}
-        {!links.length && !tabs.length && !history?.length && !showNewChat && query.trim() && <p className="v2-drawer-label" role="status">Tidak ada hasil.</p>}
+        {!groupedLinks.length && !tabs.length && !history?.length && !showNewChat && query.trim() && <p className="v2-drawer-label" role="status">Tidak ada hasil.</p>}
       </nav>
+      </>}
     </dialog>
   </div>;
 }

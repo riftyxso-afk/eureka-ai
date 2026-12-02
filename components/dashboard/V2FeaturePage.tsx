@@ -1,4 +1,4 @@
-import Settings from "kubai-icons-react/icons/settings";
+import { Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import Image from "next/image";

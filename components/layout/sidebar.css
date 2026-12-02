@@ -1,4 +1,4 @@
-.eureka-sidebar { --sb-surface:#fff; --sb-ink:#4c4356; --sb-muted:#8c8294; --sb-hover:#f7f4fb; --sb-active:#f1eafb; --sb-accent:#7540d0; display:flex; flex-direction:column; width:100%; max-height:100dvh; overflow-y:auto; overscroll-behavior:contain; padding:24px 14px 18px; background:var(--sb-surface); color:var(--sb-ink); scrollbar-width:thin; scrollbar-color:#ddd3e8 transparent; }
+.eureka-sidebar { --sb-surface:#fff; --sb-ink:#4c4356; --sb-muted:#8c8294; --sb-hover:#f7f4fb; --sb-active:#f1eafb; --sb-accent:#7540d0; display:flex; flex-direction:column; width:100%; max-height:100dvh; overflow-y:auto; overscroll-behavior:contain; padding:24px 14px 18px; background:var(--sb-surface); color:var(--sb-ink); scrollbar-width:thin; scrollbar-color:#ddd3e8 transparent; contain:layout style paint; -webkit-overflow-scrolling:touch; }
 .eureka-sidebar.is-compact { padding-left:9px; padding-right:9px; }
 .eureka-sidebar-brand { display:block; padding:0 10px 22px; color:var(--sb-accent); font-size:27px; line-height:1; font-weight:900; letter-spacing:-1.2px; }
 .eureka-sidebar.is-compact .eureka-sidebar-brand { text-align:center; padding-left:0; padding-right:0; }

@@ -49,9 +49,9 @@
   padding: 15px 16px 13px;
   border: 1px solid var(--ps-line);
   border-radius: 16px;
-  background: color-mix(in srgb, var(--ps-surface) 94%, transparent);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22);
+  background: var(--ps-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  contain: layout style paint;
 }
 
 .profile-setup-header {
@@ -261,10 +261,10 @@
   align-items: center;
   border: 1px solid var(--ps-line);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ps-surface) 95%, transparent);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  background: var(--ps-surface);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
   overflow: hidden;
+  contain: layout style paint;
 }
 
 .profile-setup-reopen {

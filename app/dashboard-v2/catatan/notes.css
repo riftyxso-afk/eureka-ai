@@ -14,7 +14,7 @@
 .notes-v2 .dv2-filters button{flex:none;min-height:40px;padding:8px 14px;border:0;background:transparent;border-radius:9px;font-size:13px;color:var(--v2-muted);box-shadow:none}
 .notes-v2 .dv2-filters button[aria-pressed=true]{color:var(--v2-ink);background:var(--v2-surface);font-weight:700}
 .notes-v2 .dv2-note-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:24px}
-.notes-v2 .dv2-note{display:flex;flex-direction:column;min-width:0;border:0;border-radius:14px;background:none;box-shadow:none;overflow:visible;transition:transform .18s ease}
+.notes-v2 .dv2-note{display:flex;flex-direction:column;min-width:0;border:0;border-radius:14px;background:none;box-shadow:none;overflow:visible;transition:transform .18s ease;content-visibility:auto;contain-intrinsic-size:auto 280px}
 .notes-v2 .dv2-note:hover{transform:translateY(-3px);box-shadow:none}
 .notes-v2 .dv2-note-preview{margin:0;padding:22px;height:216px;border:0;border-radius:14px;background:var(--v2-surface);position:relative;overflow:hidden}
 .notes-v2 .dv2-note-preview:after{content:"";position:absolute;bottom:0;left:20px;right:20px;height:5px;border-radius:5px 5px 0 0;background:var(--v2-line)}
@@ -23,7 +23,7 @@
 .notes-v2 .dv2-note-preview p{font-size:13px;line-height:1.7;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:var(--v2-muted)}
 .notes-v2 .dv2-note-info{padding:14px 2px 6px}.notes-v2 .dv2-note-info strong{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.notes-v2 .dv2-note-info>span{font-size:12px;margin-top:6px;color:var(--v2-muted)}
 .notes-v2 .dv2-note-grid.is-list{grid-template-columns:1fr;gap:10px}
-.notes-v2 .is-list .dv2-note{display:grid;grid-template-columns:110px minmax(0,1fr);gap:20px;align-items:center;padding:10px;background:var(--v2-surface)}
+.notes-v2 .is-list .dv2-note{display:grid;grid-template-columns:110px minmax(0,1fr);gap:20px;align-items:center;padding:10px;background:var(--v2-surface);contain-intrinsic-size:auto 105px}
 .notes-v2 .is-list .dv2-note-preview{height:85px;padding:12px;background:var(--v2-bg)}.notes-v2 .is-list .dv2-note-preview h3,.notes-v2 .is-list .dv2-note-preview p{display:none}
 .notes-v2 .dv2-empty{padding:64px 24px;border:0;background:var(--v2-surface);border-radius:16px;line-height:1.7}
 .notes-v2 :is(button,a,input,select):focus-visible{outline:2px solid var(--v2-accent);outline-offset:4px}

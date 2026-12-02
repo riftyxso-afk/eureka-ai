@@ -29,11 +29,12 @@
   .momo-chat-shell > main { position:relative; }
   .momo-chat-shell .momo-start-composer { position:absolute; bottom:24px; left:50%; transform:translateX(-50%); width:min(860px,calc(100% - 48px)); margin:0; }
 }
-.momo-sidebar { background:#f7f5f9; border-color:#eee8f1; padding:20px 14px; }
+.momo-sidebar { background:#f7f5f9; border-color:#eee8f1; padding:20px 14px; contain:layout style paint; }
+.momo-sidebar nav { contain:layout style paint; -webkit-overflow-scrolling:touch; transform:translateZ(0); }
 .momo-sidebar-brand { display:block; padding:0 8px 18px; color:#7540d0; font-size:25px; font-weight:900; letter-spacing:-1px; }
 .momo-sidebar-new { display:flex; align-items:center; gap:9px; width:100%; padding:11px 12px; margin-bottom:14px; border-radius:11px; background:#ece5f4; color:#62438c; font-size:13px; font-weight:900; text-align:left; }
 .momo-sidebar > div:first-of-type button[data-testid="asisten-new-chat"] { display:none; }
-.momo-sidebar nav > div { border-radius:10px; box-shadow:none; }
+.momo-sidebar nav > div { border-radius:10px; box-shadow:none; content-visibility:auto; contain-intrinsic-size:auto 40px; }
 .momo-sidebar a:focus-visible,.momo-sidebar button:focus-visible { outline:3px solid #b995e9; outline-offset:2px; }
 .dark .momo-sidebar { background:#202020; border-color:#3a3a3a; }
 .dark .momo-sidebar-new { background:#303030; color:#e0ccf8; }

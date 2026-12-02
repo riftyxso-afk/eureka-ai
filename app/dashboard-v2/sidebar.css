@@ -1,7 +1,8 @@
 .v2-mobile-navigation { display: none; }
 .v2-mobile-navigation.is-desktop-enabled { display: flex; flex: none; align-items: center; }
 .v2-menu-art {
-  display: block;
+  display: grid;
+  place-items: center;
   width: 34px;
   height: 34px;
   flex: none;
@@ -28,13 +29,14 @@
   height: 100dvh; max-height: none; padding: max(20px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom));
   border: 0; border-right: 1px solid #80808020; border-radius: 0;
   background: var(--drawer-bg); color: var(--drawer-text);
-  box-shadow: 8px 0 32px #00000012; overflow: hidden;
+  box-shadow: 2px 0 12px #00000010; overflow: hidden;
+  contain: layout style paint; isolation: isolate;
 }
-.v2-mobile-drawer[open] { display: flex; flex-direction: column; animation: v2-drawer-in 280ms cubic-bezier(.22,1,.36,1) both; }
-.v2-mobile-drawer[open].is-closing { animation: v2-drawer-out 180ms ease-in both; }
+.v2-mobile-drawer[open] { display: flex; flex-direction: column; animation: v2-drawer-in 220ms cubic-bezier(.22,1,.36,1) both; }
+.v2-mobile-drawer[open].is-closing { animation: v2-drawer-out 160ms ease-in both; }
 @keyframes v2-drawer-out { to { transform: translateX(-100%); opacity: 0; } }
 .v2-mobile-drawer::backdrop { background: #0006; }
-html:has(.v2-mobile-drawer[open]) { overflow: hidden; }
+html.v2-drawer-open { overflow: hidden; }
 .v2-drawer-heading { display: flex; align-items: flex-start; justify-content: space-between; flex: none; padding: 0 2px 20px 8px; }
 .v2-drawer-brand { display: grid; gap: 4px; }
 .v2-drawer-brand strong { color: var(--drawer-text); font-size: 25px; font-weight: 850; letter-spacing: -.055em; line-height: 1.2; }
@@ -44,10 +46,10 @@ html:has(.v2-mobile-drawer[open]) { overflow: hidden; }
 .v2-drawer-search input { min-width: 0; width: 100%; height: 42px; font-size: 14px; background: transparent; color: var(--drawer-text); outline: none; }
 .v2-drawer-search:focus-within { border-color: var(--drawer-accent); }
 .v2-drawer-search input::placeholder { color: var(--drawer-muted); }
-.v2-mobile-drawer nav { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-inline: 2px; scrollbar-width: thin; }
+.v2-mobile-drawer nav { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-inline: 2px; scrollbar-width: thin; contain: layout style paint; -webkit-overflow-scrolling: touch; transform: translateZ(0); }
 .v2-drawer-group + .v2-drawer-group { margin-top: 24px; }
 .v2-drawer-label { margin: 0 10px 8px; color: var(--drawer-muted); font-size: 11px; font-weight: 600; letter-spacing: .025em; }
-.v2-mobile-drawer nav :is(a, button) { position: relative; display: flex; align-items: center; gap: 11px; width: 100%; min-height: 46px; margin-block: 2px; padding: 7px 10px; border: 0; border-radius: 9px; background: transparent; color: var(--drawer-text); text-align: left; font-size: 13px; font-weight: 550; overflow-wrap: anywhere; touch-action: manipulation; }
+.v2-mobile-drawer nav :is(a, button) { position: relative; display: flex; align-items: center; gap: 11px; width: 100%; min-height: 46px; margin-block: 2px; padding: 7px 10px; border: 0; border-radius: 9px; background: transparent; color: var(--drawer-text); text-align: left; font-size: 13px; font-weight: 550; overflow-wrap: anywhere; touch-action: manipulation; content-visibility: auto; contain-intrinsic-size: auto 48px; }
 .v2-mobile-drawer nav .v2-menu-art { width: 27px; height: 27px; }
 .v2-mobile-drawer nav :is([aria-current="page"], [aria-pressed="true"]) { background: var(--drawer-active); color: var(--drawer-text); font-weight: 650; box-shadow: none; }
 .v2-drawer-active-dot { flex: none; width: 5px; height: 5px; margin-left: auto; border-radius: 50%; background: var(--drawer-accent); }

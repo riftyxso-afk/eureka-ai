@@ -19,7 +19,6 @@
     overflow-wrap: anywhere;
     overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
-    text-rendering: optimizeLegibility;
   }
 
   /* Kunci scroll body saat drawer/modal terbuka (anti geser-geser) */
@@ -33,7 +32,7 @@
   .btn-clay-primary {
     @apply bg-clay-primary text-white font-extrabold text-base py-3 px-8
            rounded-clay-full border-3 border-clay-borderLight
-           shadow-clay-btn transition-all duration-75 ease-in-out
+           shadow-clay-btn transition-[transform,box-shadow,background-color] duration-75 ease-in-out
            active:shadow-clay-btn-active active:translate-y-1
            hover:-translate-y-0.5 hover:shadow-clay-btn-hover
            cursor-pointer min-h-[60px] flex items-center justify-center
@@ -44,7 +43,7 @@
   .btn-clay-secondary {
     @apply bg-white text-clay-primary font-extrabold text-base py-3 px-8
            rounded-clay-full border-3 border-clay-primary
-           shadow-clay-sm transition-all duration-75
+           shadow-clay-sm transition-[transform,box-shadow,background-color] duration-75
            active:shadow-clay-sm active:translate-y-1
            hover:-translate-y-0.5 hover:shadow-[0_8px_0_rgb(var(--clay-shadow))]
            cursor-pointer min-h-[60px] flex items-center justify-center
@@ -55,7 +54,7 @@
   .btn-clay-ghost {
     @apply bg-white text-clay-primary font-extrabold text-base py-3 px-8
            rounded-clay-full border-3 border-clay-shadow/40
-           shadow-clay-sm transition-all duration-75
+           shadow-clay-sm transition-[transform,box-shadow,background-color] duration-75
            active:shadow-clay-sm active:translate-y-1
            hover:-translate-y-0.5 hover:bg-clay-beige hover:shadow-[0_8px_0_rgb(var(--clay-shadow))]
            cursor-pointer min-h-[60px] flex items-center justify-center
@@ -70,7 +69,7 @@
   .input-clay {
     @apply bg-clay-inputBg text-clay-dark rounded-clay-md
            shadow-clay-inset px-6 py-4 w-full
-           border-none outline-none transition-all duration-200
+           border-none outline-none transition-[border-color,box-shadow] duration-150
            focus:border-3 focus:border-clay-primary
            focus:shadow-[inset_0_2px_4px_rgba(0,0,0,0.05)];
     height: 56px;

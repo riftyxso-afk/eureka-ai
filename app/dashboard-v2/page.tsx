@@ -6,13 +6,17 @@ import "./mobile.css";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import Flame from "kubai-icons-react/icons/flame";
-import FolderOpen from "kubai-icons-react/icons/folder-open";
-import Globe from "kubai-icons-react/icons/globe";
-import MessageCircle from "kubai-icons-react/icons/message-circle";
-import Trophy from "kubai-icons-react/icons/trophy";
-import Crown from "kubai-icons-react/icons/crown";
-import { ArrowUpRight, PhoneCall, Upload } from "lucide-react";
+import {
+  ArrowUpRight,
+  Crown,
+  Flame,
+  FolderOpen,
+  Globe,
+  MessageCircle,
+  PhoneCall,
+  Trophy,
+  Upload,
+} from "lucide-react";
 import { prepareChatImage } from "@/lib/assistant/prepareChatImage";
 import type { ChatAttachment } from "@/lib/assistant/types";
 import PromptBar from "@/components/asisten/reactbits/PromptBar";
@@ -291,13 +295,13 @@ export default function DashboardV2() {
     <header className="dv2-topbar dv2-mode-topbar">
       <V2MobileSidebar desktop />
       <Link className="dv2-brand" href="/dashboard-v2"><Image src="/icons/momo-192.png" alt="" width={32} height={32} className="eureka-brand-mark" />eureka! <span>V2 · Beta</span></Link>
-      <nav aria-label="Navigasi Dashboard V2" className="dv2-topnav"><Link href="/dashboard-v2/catatan"><FolderOpen trigger="parent" size={16} />Catatan</Link><Link href="/dashboard-v2/tanya-momo"><MessageCircle trigger="parent" size={16} />Tanya Momo</Link></nav>
+      <nav aria-label="Navigasi Dashboard V2" className="dv2-topnav"><Link href="/dashboard-v2/catatan"><FolderOpen size={16} />Catatan</Link><Link href="/dashboard-v2/tanya-momo"><MessageCircle size={16} />Tanya Momo</Link></nav>
       <div className="dv2-workspace-toggle" role="group" aria-label="Mode Eureka" data-workspace={workspace}>
         <span aria-hidden="true" />
         <button type="button" aria-pressed={workspace === "chat"} onClick={() => selectWorkspace("chat")}>Chat</button>
         <button type="button" aria-pressed={workspace === "study"} onClick={() => selectWorkspace("study")}>Belajar</button>
       </div>
-      <div className="dv2-account"><PageTutorial guideId={workspace === "study" ? "study-mode" : "dashboard"} /><Link href="/dashboard-v2/aktivitas" className="dv2-stat dv2-streak"><Flame trigger="parent" size={16} />{stats ? `${stats.streak} hari` : "Streak"}</Link><Link href="/dashboard-v2/profil" className="dv2-stat dv2-level"><Trophy trigger="parent" size={16} />{stats ? `Level ${stats.level}` : "Profil"}</Link><Link href="/dashboard-v2/pricing" className="dv2-stat dv2-upgrade"><Crown trigger="parent" size={16} />{isPremium ? "Pro" : "Upgrade"}</Link></div>
+      <div className="dv2-account"><PageTutorial guideId={workspace === "study" ? "study-mode" : "dashboard"} /><Link href="/dashboard-v2/aktivitas" className="dv2-stat dv2-streak"><Flame size={16} />{stats ? `${stats.streak} hari` : "Streak"}</Link><Link href="/dashboard-v2/profil" className="dv2-stat dv2-level"><Trophy size={16} />{stats ? `Level ${stats.level}` : "Profil"}</Link><Link href="/dashboard-v2/pricing" className="dv2-stat dv2-upgrade"><Crown size={16} />{isPremium ? "Pro" : "Upgrade"}</Link></div>
     </header>
     <main className="dv2-main">
       {noteRequest && <section className="dv2-note-options" aria-label="Atur catatan sebelum membuat"><NoteCreateWizardPanel prompt={noteRequest.prompt} onClose={() => setNoteRequest(null)} onStart={startConfiguredNote} /></section>}
@@ -348,7 +352,7 @@ export default function DashboardV2() {
                   action: () => isPremium ? setCallOpen("default") : router.push("/dashboard-v2/pricing"),
                 }] : []),
                 { key: "upload", name: "Unggah materi", description: "Foto, dokumen, slide, atau audio", icon: <Upload size={16} /> },
-                { key: "web", name: "Tautan web", description: "Ringkas artikel menjadi catatan", icon: <Globe trigger="parent" size={16} /> },
+                { key: "web", name: "Tautan web", description: "Ringkas artikel menjadi catatan", icon: <Globe size={16} /> },
                 { key: "youtube", name: "YouTube", description: "Pelajari isi video", icon: <span className="dv2-youtube-logo" aria-hidden="true" /> },
               ]}
               onAttach={() => fileInput.current?.click()}

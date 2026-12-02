@@ -2,20 +2,22 @@
 
 
 import Image from "next/image";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isDashboardV2 } from "@/lib/v2Navigation";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import MessageSquarePlus from "kubai-icons-react/icons/message-square-plus";
-import PanelLeftClose from "kubai-icons-react/icons/sidebar";
-import PanelLeftOpen from "kubai-icons-react/icons/sidebar";
-import Pencil from "kubai-icons-react/icons/pencil";
-import Trash2 from "kubai-icons-react/icons/trash";
-import Search from "kubai-icons-react/icons/search";
-import Plus from "kubai-icons-react/icons/circle-plus";
-import { House } from "lucide-react";
+import {
+  House,
+  MessageSquarePlus,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
 import type { AssistantChatSession } from "@/lib/assistant/types";
 
 interface ChatSidebarProps {
@@ -47,7 +49,11 @@ export default function ChatSidebar({
   const [query, setQuery] = useState("");
   const editRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const filteredSessions = sessions.filter((session) => (session.title || "Percakapan baru").toLowerCase().includes(query.trim().toLowerCase()));
+  const filteredSessions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return sessions;
+    return sessions.filter((session) => (session.title || "Percakapan baru").toLowerCase().includes(q));
+  }, [sessions, query]);
   useEffect(() => { if (searchOpen) searchRef.current?.focus(); }, [searchOpen]);
 
   // Baca preferensi collapsed dari localStorage
@@ -90,30 +96,30 @@ export default function ChatSidebar({
       <div className="momo-sidebar-reopen hidden lg:flex">
         <button type="button" onClick={toggleCollapsed} title="Buka sidebar"
           aria-label="Buka sidebar" aria-expanded={false}>
-          <PanelLeftOpen trigger="parent" size={20} />
+          <PanelLeftOpen size={20} />
         </button>
       </div>
     );
   }
 
   return (
-    <div className="momo-sidebar hidden h-full w-[260px] shrink-0 flex-col gap-2 border-r border-clay-borderLight/60 bg-clay-cream p-3 transition-[width] duration-200 ease-in-out lg:flex">
-      <div className="momo-sidebar-top"><Link href={homePath} className="momo-sidebar-brand" aria-label="Eureka dashboard"><Image src="/icons/momo-192.png" alt="" width={32} height={32} className="eureka-brand-mark" />eureka<span>!</span></Link><button type="button" className="momo-sidebar-collapse" onClick={toggleCollapsed} aria-label="Tutup sidebar" title="Tutup sidebar"><PanelLeftClose trigger="parent" size={18} /></button></div>
-      <button type="button" onClick={onNew} className="momo-sidebar-new" data-testid="momo-sidebar-new"><Plus trigger="parent" size={17} /> Chat baru</button>
+    <div className="momo-sidebar hidden h-full w-[260px] shrink-0 flex-col gap-2 border-r border-clay-borderLight/60 bg-clay-cream p-3 lg:flex">
+      <div className="momo-sidebar-top"><Link href={homePath} className="momo-sidebar-brand" aria-label="Eureka dashboard"><Image src="/icons/momo-192.png" alt="" width={32} height={32} className="eureka-brand-mark" />eureka<span>!</span></Link><button type="button" className="momo-sidebar-collapse" onClick={toggleCollapsed} aria-label="Tutup sidebar" title="Tutup sidebar"><PanelLeftClose size={18} /></button></div>
+      <button type="button" onClick={onNew} className="momo-sidebar-new" data-testid="momo-sidebar-new"><Plus size={17} /> Chat baru</button>
       <Link href={homePath} className="momo-sidebar-nav-link"><House size={17} /> Dashboard</Link>
       {/* Header + tombol chat baru & collapse */}
       <div className="momo-sidebar-history-head">
         {searchOpen ? <input ref={searchRef} className="momo-sidebar-search" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") { setSearchOpen(false); setQuery(""); } }} placeholder="Cari percakapan" aria-label="Cari percakapan" /> : <span>Riwayat</span>}
         <div className="flex items-center gap-1">
-          <button type="button" className="momo-sidebar-search-button" aria-label={searchOpen ? "Tutup pencarian" : "Cari percakapan"} aria-expanded={searchOpen} onClick={() => { setSearchOpen(!searchOpen); setQuery(""); }}><Search trigger="parent" size={16} /></button>
+          <button type="button" className="momo-sidebar-search-button" aria-label={searchOpen ? "Tutup pencarian" : "Cari percakapan"} aria-expanded={searchOpen} onClick={() => { setSearchOpen(!searchOpen); setQuery(""); }}><Search size={16} /></button>
           <button
             onClick={onNew}
             title="Chat baru"
-            className="inline-flex !min-h-[34px] items-center gap-1 rounded-clay-full bg-[rgb(var(--accent-coral))] px-2.5 py-1.5 text-xs font-extrabold text-white shadow-[0_2px_8px_rgb(249_115_98/0.3)] transition-all duration-150 hover:-translate-y-px hover:brightness-105 active:translate-y-0 active:scale-[0.97]"
+            className="inline-flex !min-h-[34px] items-center gap-1 rounded-clay-full bg-[rgb(var(--accent-coral))] px-2.5 py-1.5 text-xs font-extrabold text-white shadow-[0_2px_8px_rgb(249_115_98/0.3)] transition-[transform,opacity] duration-150 hover:-translate-y-px active:translate-y-0 active:scale-[0.97]"
             aria-label="Chat baru"
             data-testid="asisten-new-chat"
           >
-            <Plus trigger="parent" size={15} /> <span className="hidden xl:inline">Baru</span>
+            <Plus size={15} /> <span className="hidden xl:inline">Baru</span>
           </button>
         </div>
       </div>
@@ -162,7 +168,7 @@ export default function ChatSidebar({
           return (
             <div
               key={s.id}
-              className={`group flex items-center gap-1 rounded-clay-md pr-1.5 transition-all duration-75 ${
+              className={`group flex items-center gap-1 rounded-clay-md pr-1.5 transition-colors duration-100 ${
                 active
                   ? "bg-[rgb(var(--accent-coral))]/12 shadow-[inset_4px_0_0_rgb(var(--accent-coral))]"
                   : "hover:bg-clay-beige"
@@ -184,7 +190,7 @@ export default function ChatSidebar({
                 className="shrink-0 rounded-full p-1.5 text-clay-muted opacity-0 transition-opacity hover:bg-white hover:text-clay-primary group-hover:opacity-100"
                 aria-label="Ubah judul"
               >
-                <Pencil trigger="parent" size={13} />
+                <Pencil size={13} />
               </button>
               <button
                 onClick={async () => {
@@ -194,7 +200,7 @@ export default function ChatSidebar({
                 className="shrink-0 rounded-full p-1.5 text-clay-muted opacity-0 transition-opacity hover:bg-white hover:text-red-500 group-hover:opacity-100"
                 aria-label="Hapus"
               >
-                <Trash2 trigger="parent" size={13} />
+                <Trash2 size={13} />
               </button>
             </div>
           );
@@ -250,7 +256,7 @@ export function MobileSessionButton({
         aria-label="Riwayat chat"
         aria-expanded={open}
       >
-        <MessageSquarePlus trigger="parent" size={18} />
+        <MessageSquarePlus size={18} />
       </button>
       {/* Dropdown di-render via portal ke body: topbar chat punya
           overflow-hidden (animasi header) & main overflow-hidden yang
