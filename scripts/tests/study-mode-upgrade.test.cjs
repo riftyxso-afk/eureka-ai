@@ -112,4 +112,40 @@ test("Study Mode backend & prompts enforce zero hallucination, multimodal attach
     const src = fs.readFileSync(uiFile, "utf8");
     assert.ok(src.includes("<AiDisclaimer"), `${uiFile} must render <AiDisclaimer /> below prompt bar`);
   }
+
+  // StudyConversation must run autopilot (no focus switcher tabs above chat composer)
+  const studyConv = fs.readFileSync("components/dashboard/StudyConversation.tsx", "utf8");
+  assert.ok(!studyConv.includes("study-focus-switcher"), "StudyConversation must not render manual focus switcher tabs");
+  assert.ok(studyConv.includes("<StudyImageGallery"), "StudyConversation must render verified StudyImageGallery");
+
+  // PromptBar send button must never set transparent text color on [data-armed]
+  const pbCss = fs.readFileSync("components/asisten/reactbits/PromptBar.css", "utf8");
+  assert.ok(!/\.prompt-bar__send\[data-armed\][^}]*color:\s*var\(--pb-bg\)/.test(pbCss), "Armed send button must not use --pb-bg (breaks when background=transparent)");
+});
+
+test("Hierarchy/silsilah prompts auto-trigger interactive tree mindmap with orthogonal layout up to depth 5", () => {
+  const intent = loadTs("lib/study-intent.ts");
+  assert.equal(intent.isHierarchyRequest("buatkan heirarki silsilah kehidupan di alam semesta"), true);
+  assert.equal(intent.requestedStudyActivities("buatkan heirarki silsilah kehidupan di alam semesta").mindmap, true);
+  assert.equal(intent.requestedStudyActivities("susun taksonomi makhluk hidup").mindmap, true);
+  assert.equal(intent.requestedStudyActivities("jangan buat mindmap tentang sel").mindmap, false);
+
+  const mindmap = loadTs("lib/study-mindmap.ts");
+  let nodes = [];
+  const chain = [
+    { id: "root", parentId: null, label: "Alam Semesta", detail: "Hierarki kosmik & kehidupan" },
+    { id: "biosfer", parentId: "root", label: "Biosfer Bumi", detail: "Satu-satunya biosfer terverifikasi" },
+    { id: "luca", parentId: "biosfer", label: "LUCA", detail: "Nenek moyang bersama terakhir" },
+    { id: "eukarya", parentId: "luca", label: "Eukarya", detail: "Sel eukariotik berinti" },
+    { id: "metazoa", parentId: "eukarya", label: "Metazoa (Hewan)", detail: "Organisme multiseluler heterotrof" },
+    { id: "vertebrata", parentId: "metazoa", label: "Vertebrata", detail: "Hewan bertulang belakang" },
+  ];
+  for (const n of chain) nodes = mindmap.appendStudyMapNode(nodes, n);
+  assert.equal(nodes.length, 6, "Must accept 5-level deep hierarchy trees");
+
+  const layoutMod = loadTs("lib/study-map-layout.ts", { "./study-mindmap": mindmap });
+  const layout = layoutMod.layoutStudyMap(nodes, new Set(), 1);
+  assert.equal(layout.positions.length, 6);
+  assert.equal(layout.edges.length, 5);
+  assert.match(layout.edges[0].path, /^M .+ V .+ H .+ V /, "Tree edges must use crisp orthogonal family-tree paths");
 });

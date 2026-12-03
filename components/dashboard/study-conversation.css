@@ -160,31 +160,197 @@
 .study-avatar-companion > div { pointer-events: auto; }
 @media(max-width:640px) { .study-avatar-companion { height: 48px; } .study-avatar-companion > div { width: 60px !important; height: 60px !important; } }
 
-.study-focus-switcher {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px;
-  max-width: 880px;
-  margin: 0 auto 6px;
-}
-.study-focus-switcher button {
-  min-height: 28px;
-  padding: 3px 10px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
+.study-chat-composer .prompt-bar__send {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--learn-surface);
   color: var(--learn-muted);
-  font-size: 11.5px;
+}
+.study-chat-composer .prompt-bar__send[data-armed] {
+  background: var(--learn-accent);
+  color: #ffffff;
+}
+.dark .study-chat-composer .prompt-bar__send[data-armed] {
+  background: var(--learn-accent);
+  color: #161022;
+}
+
+.study-visual-gallery {
+  margin-block: 10px 14px;
+}
+.study-visual-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.study-visual-grid.is-single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 520px;
+}
+.study-visual-card {
+  margin: 0;
+  border: 1px solid var(--learn-line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--learn-surface);
+  display: flex;
+  flex-direction: column;
+}
+.study-visual-frame {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  padding: 10px;
+  border: 0;
+  /* Latar kertas putih agar diagram sains PNG transparan berlabel gelap tetap tajam di Dark Mode */
+  background: #ffffff;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+.study-visual-frame img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.study-visual-frame.is-loaded img { opacity: 1; }
+.study-visual-zoom-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #ffffff;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+.study-visual-frame:hover .study-visual-zoom-badge,
+.study-visual-frame:focus-visible .study-visual-zoom-badge { opacity: 1; }
+.study-visual-meta {
+  padding: 9px 12px 11px;
+  display: grid;
+  gap: 4px;
+}
+.study-visual-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.study-visual-head strong {
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--learn-ink);
+  line-height: 1.35;
+}
+.study-visual-head a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  font-size: 11px;
   font-weight: 650;
+  color: var(--learn-accent);
+  text-decoration: none;
+}
+.study-visual-head a:hover { text-decoration: underline; }
+.study-visual-meta p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--learn-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.study-visual-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.74);
+}
+.study-visual-lightbox-inner {
+  width: min(920px, 100%);
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--learn-bg);
+  color: var(--learn-ink);
+  border: 1px solid var(--learn-line);
+}
+.study-visual-lightbox-inner header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--learn-line);
+}
+.study-visual-lightbox-inner header strong { font-size: 14px; font-weight: 800; }
+.study-visual-lightbox-inner header button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--learn-surface);
+  color: var(--learn-ink);
   cursor: pointer;
 }
-.study-focus-switcher button:hover:not(:disabled) { color: var(--learn-ink); }
-.study-focus-switcher button[aria-checked="true"] {
-  background: color-mix(in srgb, var(--learn-accent) 14%, transparent);
-  color: var(--learn-accent);
-  font-weight: 750;
+.study-visual-lightbox-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: #ffffff;
 }
+.study-visual-lightbox-stage img {
+  max-width: 100%;
+  max-height: 68dvh;
+  object-fit: contain;
+}
+.study-visual-lightbox-inner footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  font-size: 12px;
+  color: var(--learn-muted);
+  border-top: 1px solid var(--learn-line);
+}
+.study-visual-lightbox-inner footer p { margin: 0; flex: 1; min-width: 200px; line-height: 1.5; }
+.study-visual-lightbox-inner footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--learn-accent);
+  font-weight: 700;
+}
+@media (max-width: 640px) {
+  .study-visual-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 .study-attach-chip-row {
   display: flex;
   flex-wrap: wrap;

@@ -1,4 +1,5 @@
 import type { StudyFile } from "./study-file-types";
+import type { StudyVisualImage } from "./study-images";
 import { z } from "zod";
 import { studyMindmapSchema } from "./study-mindmap";
 
@@ -26,6 +27,7 @@ export type SavedStudyResponse = {
   toolCalls?: import("@/lib/connectors/events").ConnectorCall[];
   files?: StudyFile[];
   fileErrors?: string[];
+  images?: StudyVisualImage[];
   browser?: StudyBrowserContext;
   computerUse?: boolean;
   title: string;

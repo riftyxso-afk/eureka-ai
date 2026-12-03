@@ -12,6 +12,7 @@ import type { StudySource } from "@/lib/study-sources-types";
 export function useStudyAgent() {
   const [toolCalls,setToolCalls] = useState<import("@/lib/connectors/events").ConnectorCall[]>([]);
   const [video, setVideo] = useState<import("@/lib/study-video").StudyVideo | null>(null);
+  const [images, setImages] = useState<import("@/lib/study-images").StudyVisualImage[]>([]);
   const [mindmap, setMindmap] = useState<import("@/lib/study-mindmap").StudyMapNode[] | null>(null);
   const [browserActivity, setBrowserActivity] = useState<import("@/lib/study-browser").BrowserActivity[]>([]);
   const [text, setText] = useState("");
@@ -49,6 +50,7 @@ export function useStudyAgent() {
     setBrowserActivity([]);
     setMindmap(null);
     setVideo(null);
+    setImages([]);
     setToolCalls([]);
     setStatus({ type: "status", stage: "thinking", label: "Menyiapkan ruang belajar…" });
     try {
@@ -66,11 +68,13 @@ export function useStudyAgent() {
       let done = false;
       let answer = "";
       let references: StudySource[] = [];
+      let visuals: import("@/lib/study-images").StudyVisualImage[] = [];
       let clip: import("@/lib/study-video").StudyVideo | undefined;
       let completed: Extract<StudyAgentEvent,{type:"done"}> | undefined;
       for await (const data of readSseData(response.body)) {
         const event = JSON.parse(data) as StudyAgentEvent;
         if(event.type==="video"){clip=event.video;setVideo(clip);}
+        if(event.type==="images"){visuals=event.images;setImages(visuals);}
         if(event.type==="mindmap")setMindmap(event.nodes);
         if(event.type==="browser")setBrowserActivity(previous=>[...previous.slice(-19),event.activity]);
         if(event.type==="tool_call"){const parsed=connectorCallSchema.safeParse(event.call);if(parsed.success)setToolCalls(previous=>[...previous.filter(c=>c.id!==parsed.data.id),parsed.data]);}
@@ -79,10 +83,10 @@ export function useStudyAgent() {
         if(event.type==="token"){answer+=event.text;setText(answer);}
         if(event.type==="reset"){answer="";setText("");}
         if(event.type==="error")throw new Error(event.message);
-        if(event.type==="done"){completed=event;setResult(event);done=true;break;}
+        if(event.type==="done"){completed=event;if(event.images?.length){visuals=event.images;setImages(visuals);}setResult(event);done=true;break;}
       }
       if (!done && !request.signal.aborted) throw new Error("Aliran respons terputus. Coba lagi untuk hasil lengkap.");
-      return completed ? { ...completed, text: answer, sources: references, video: clip } : undefined;
+      return completed ? { ...completed, text: answer, sources: references, video: clip, images: visuals } : undefined;
     } catch (cause) {
       if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : "Coba lagi.");
     } finally {
@@ -98,7 +102,7 @@ export function useStudyAgent() {
     active.current?.abort();
     setError("Penyusunan dihentikan.");
   }
-  return { run, stop, toolCalls, browserActivity, mindmap, video, text, sources, status, result, error, busy };
+  return { run, stop, toolCalls, browserActivity, mindmap, video, images, text, sources, status, result, error, busy };
 }
 
 export default function StudyAgentResult({ agent }: { agent: ReturnType<typeof useStudyAgent> }) {

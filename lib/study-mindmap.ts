@@ -8,21 +8,24 @@ export const studyMapNodeSchema = z.object({
 });
 export type StudyMapNode = z.infer<typeof studyMapNodeSchema>;
 
+export const MAX_STUDY_MAP_NODES = 36;
+export const MAX_STUDY_MAP_DEPTH = 5;
+
 /** Accept only a rooted, parent-first tree, including during a partial stream. */
 export function appendStudyMapNode(nodes: StudyMapNode[], value: unknown): StudyMapNode[] {
   const parsed = studyMapNodeSchema.safeParse(value);
-  if (!parsed.success || nodes.length >= 24) return nodes;
+  if (!parsed.success || nodes.length >= MAX_STUDY_MAP_NODES) return nodes;
   const node = parsed.data;
   if (nodes.some(item => item.id === node.id)) return nodes;
   if (!nodes.length) return node.parentId === null ? [node] : nodes;
   if (!node.parentId || !nodes.some(item => item.id === node.parentId)) return nodes;
   let parent = nodes.find(item => item.id === node.parentId), depth = 1;
   while (parent?.parentId) { depth++; parent = nodes.find(item => item.id === parent!.parentId); }
-  if (depth > 3) return nodes;
+  if (depth > MAX_STUDY_MAP_DEPTH) return nodes;
   return [...nodes, node];
 }
 
-export const studyMindmapSchema = z.array(studyMapNodeSchema).max(24).transform(nodes =>
+export const studyMindmapSchema = z.array(studyMapNodeSchema).max(MAX_STUDY_MAP_NODES).transform(nodes =>
   nodes.reduce<StudyMapNode[]>((valid, node) => appendStudyMapNode(valid, node), []));
 
 export function parseStudyMapLine(nodes: StudyMapNode[], line: string) {

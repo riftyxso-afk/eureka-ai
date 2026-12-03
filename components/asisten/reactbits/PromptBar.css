@@ -519,8 +519,8 @@
   height: 28px;
   padding: 0;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--pb-ink) 12%, var(--pb-bg));
-  color: color-mix(in srgb, var(--pb-ink) 55%, var(--pb-bg));
+  background: color-mix(in srgb, var(--pb-ink) 12%, transparent);
+  color: color-mix(in srgb, var(--pb-ink) 55%, transparent);
   transition:
     background-color 200ms ease,
     color 200ms ease,
@@ -533,7 +533,7 @@
 
 .prompt-bar__send[data-armed] {
   background: var(--pb-ink);
-  color: var(--pb-bg);
+  color: var(--pb-menu);
 }
 
 .prompt-bar__send[data-pressed] {

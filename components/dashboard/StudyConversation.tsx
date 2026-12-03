@@ -7,7 +7,7 @@ import StudyResponseTools from "./StudyResponseTools";
 import StudyArtifactDialog from "./StudyArtifactDialog";
 import TrainingContribution from "./TrainingContribution";
 import { toast } from "@/lib/toast";
-import type {StudyActivity} from "@/lib/study-intent";
+import { isHierarchyRequest, type StudyActivity } from "@/lib/study-intent";
 import "./study-production.css";
 import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -60,18 +60,12 @@ import StudyBrowserPanel from "./StudyBrowserPanel";
 import StudyFileCards from "./StudyFileCards";
 import StudyBotAvatar from "./StudyBotAvatar";
 import StudyMindmap from "./StudyMindmap";
+import StudyImageGallery from "./StudyImageGallery";
 import Network from "kubai-icons-react/icons/network";
 
 import AiCallModal from "@/components/assistant/AiCallModal";
 import { buildStudyCallContext, type StudyCallContext } from "@/lib/audio/studyCallContext";
 import { studySourceVideos, type StudyVideo } from "@/lib/study-video";
-
-const STUDY_FOCUS_TABS: { id: StudyFocusMode; label: string }[] = [
-  { id: "understand", label: "Pahami Konsep" },
-  { id: "solve", label: "Bedah Soal" },
-  { id: "research", label: "Riset Sumber" },
-  { id: "exam", label: "Siap Ujian" },
-];
 
 type Turn = {
   id: string;
@@ -80,12 +74,14 @@ type Turn = {
   sources: StudySource[];
   study?: SavedStudyResponse;
   video?: StudyVideo;
+  images?: import("@/lib/study-images").StudyVisualImage[];
   attachmentName?: string | null;
 };
 
 function fromMessage(message: AssistantChatMessage): Turn {
   return {
     id: message.id, role: message.role, content: message.content, study: message.study,
+    images: message.study?.images,
     sources: (message.webResults ?? []).map(item => ({
       title: item.title, url: item.url, excerpt: item.description, byline: item.domain, kind: "web",
     })),
@@ -97,7 +93,6 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
   const router = useRouter();
   const [sessions, setSessions] = useState<AssistantChatSession[]>([]);
   const [speedMode, setSpeedMode] = useState<"fast" | "normal" | "deep">("normal");
-  const [studyFocus, setStudyFocus] = useState<StudyFocusMode>("understand");
   const [attachment, setAttachment] = useState<StudyAttachment | null>(null);
   const [preparingAttachment, setPreparingAttachment] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -179,7 +174,6 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
         if (saved?.sessionId === sessionId && typeof saved.prompt === "string" && saved.prompt.trim()) {
           if (!messages?.some(message => message.role === "assistant")) {
             setPending(saved);
-            if (saved.studyFocus) setStudyFocus(saved.studyFocus);
           } else {
             clearStudyPending();
           }
@@ -225,15 +219,14 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
     overrideFocus?: StudyFocusMode
   ) {
     const activeAttachment = sendAttachment !== undefined ? sendAttachment : attachment;
-    const activeFocus = overrideFocus ?? studyFocus;
     const text =
       prompt.trim() ||
-      (activeAttachment ? defaultStudyPromptForAttachment(activeAttachment, activeFocus) : "");
+      (activeAttachment ? defaultStudyPromptForAttachment(activeAttachment, overrideFocus ?? "understand") : "");
     if (!text || !loaded || sending.current) return;
     if (text.length > 6000) { setError("Tulis pesan maksimal 6.000 karakter."); return; }
     const latest = turns.slice(-2).reverse().find(turn => turn.role === "assistant");
     if (!connector && (connectorForPrompt(text) === "canva" || isCanvaFollowUp(text, latest?.study?.toolCalls))) connector = "canva";
-    if (!connector && !activeAttachment && detectImageIntent(text).isImageRequest) {
+    if (!connector && !activeAttachment && !isHierarchyRequest(text) && detectImageIntent(text).isImageRequest) {
       setTurns(previous => [...previous, { id: crypto.randomUUID(), role: "user", content: text, sources: [] }]);
       setImagePrompt(text);
       return;
@@ -267,7 +260,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
         noteId: selectedNote,
         browser: !connector && browserSelected,
         speedMode,
-        studyFocus: activeFocus,
+        studyFocus: overrideFocus,
         sourceText,
         activity,
         artifactId,
@@ -277,8 +270,8 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
         if(response.learningUpdated&&!notifiedLearning.current){notifiedLearning.current=true;toast.success("Personalisasi gaya belajar diperbarui",{description:"Sesuai izin akunmu. Ini tidak melatih bobot model."});}
         setTitle(response.title);
         setTurns(previous => [...previous, {
-          id: replyId, role: "assistant", content: response.text, sources: response.sources, video: response.video,
-          study: { toolCalls: response.toolCalls, title: response.title, document: response.document, artifactId: response.artifactId, browser: response.browser, computerUse: response.computerUse, files: response.files, fileErrors: response.fileErrors, interaction: response.interaction ?? { steps: [], suggestions: [] } },
+          id: replyId, role: "assistant", content: response.text, sources: response.sources, video: response.video, images: response.images,
+          study: { toolCalls: response.toolCalls, title: response.title, document: response.document, artifactId: response.artifactId, browser: response.browser, computerUse: response.computerUse, files: response.files, fileErrors: response.fileErrors, images: response.images, interaction: response.interaction ?? { steps: [], suggestions: [] } },
         }]);
         if (response.artifactId) setArtifact({ id: response.artifactId });
       }
@@ -359,7 +352,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
   }
 
   const displayedTurns: Turn[] = agent.busy && liveTurnId && turns.at(-1)?.id !== liveTurnId ? [...turns, {
-    id: liveTurnId, role: "assistant", content: agent.text, sources: agent.sources, video: agent.video ?? undefined,
+    id: liveTurnId, role: "assistant", content: agent.text, sources: agent.sources, video: agent.video ?? undefined, images: agent.images,
   }] : turns;
 
   return <div className="momo-session study-session flex h-dvh overflow-hidden bg-clay-beige p-0">
@@ -399,6 +392,11 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
                 onCanvaPrompt={!agent.busy && turn.id === turns.at(-1)?.id
                   ? prompt => void send(prompt, noteId, undefined, undefined, undefined, "canva") : undefined} />}
               {videos.length === 1 && <div className="study-chat-extras study-chat-video-lead">{videoCards}</div>}
+              {turn.role === "assistant" && !!(turn.images?.length || turn.study?.images?.length) && (
+                <div className="study-chat-extras">
+                  <StudyImageGallery images={turn.images ?? turn.study?.images ?? []} />
+                </div>
+              )}
               {(!live || turn.content) && <MessageBubble hideActivity message={message(turn)} isStreaming={live} videoEnabled={false} />}
               {videos.length > 1 && <div className="study-chat-extras">{videoCards}</div>}
               {live && agent.mindmap !== null && <div className="study-chat-extras"><StudyMindmap nodes={agent.mindmap} busy onExplore={() => {}} /></div>}
@@ -438,20 +436,6 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
       {!agent.busy && <div className="study-avatar-companion"><StudyBotAvatar prompt={lastPrompt || draft} response={turns.filter(turn => turn.role === "assistant").at(-1)?.content} error={!!(agent.error || error || turns.at(-1)?.study?.fileErrors?.length)} /></div>}
       {browserSelected && <div className="study-computer-controls"><div className="study-computer-chip"><Monitor color="#8253d4" size={17} aria-hidden="true" /><span>Computer Use</span><button type="button" disabled={agent.busy} aria-label="Nonaktifkan Computer Use" onClick={() => setBrowserSelected(false)}>×</button></div><PageTutorial guideId="computer-use" /></div>}
       {micError && <p className="study-chat-error" role="alert">{micError}</p>}
-      <div className="study-focus-switcher" role="radiogroup" aria-label="Fokus Mode Belajar">
-        {STUDY_FOCUS_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="radio"
-            aria-checked={studyFocus === tab.id}
-            disabled={agent.busy}
-            onClick={() => setStudyFocus(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
       {attachment && (
         <div className="study-attach-chip-row" aria-label="Lampiran siap dikirim">
           <span className="study-attach-chip">
