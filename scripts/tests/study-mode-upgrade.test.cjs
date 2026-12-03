@@ -147,7 +147,10 @@ test("Hierarchy/silsilah prompts auto-trigger interactive tree mindmap with orth
   const layout = layoutMod.layoutStudyMap(nodes, new Set(), 1);
   assert.equal(layout.positions.length, 6);
   assert.equal(layout.edges.length, 5);
-  assert.match(layout.edges[0].path, /^M .+ V .+ H .+ V /, "Tree edges must use crisp orthogonal family-tree paths");
+  // Horizontal left-to-right progression & smooth S-curve cubic Bézier connectors
+  assert.ok(layout.positions[1].x > layout.positions[0].x, "Children must flow horizontally to the right of parent");
+  assert.ok(layout.positions[0].w > 0 && layout.positions[0].h > 0, "Nodes must carry dynamic width and height");
+  assert.match(layout.edges[0].path, /^M .+ C .+, .+, /, "Tree edges must use smooth horizontal cubic Bezier curves");
 });
 
 test("sanitizeAiMarkdown converts raw HTML tags inside table cells and prose while preserving code blocks", () => {
