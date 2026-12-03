@@ -17,7 +17,12 @@ import {
   type AiSpeedMode,
 } from "@/lib/ai";
 import { searchWeb } from "@/lib/firecrawl";
-import { buildWebSearchQuery } from "@/lib/assistant/webSearchQuery";
+import {
+  buildWebSearchQuery,
+  extractConversationTopic,
+  isMoreSearchFollowUp,
+  scoreAndFilterRelevance,
+} from "@/lib/assistant/webSearchQuery";
 import { shouldAutoSearch, autoSearchInstruction, WEB_REQUEST_MARKER, holdWebSearchRequest } from "@/lib/assistant/autoWebSearch";
 import { checkRateLimit as checkHourlyRateLimit, ensureRateLimitPrune } from "@/lib/rateLimit";
 import { extractTextFromFile, scrapeYoutubeTranscript } from "@/lib/rag/extract";
@@ -534,14 +539,40 @@ export async function POST(req: NextRequest) {
         let webResults: WebSearchItem[] = [];
         const retrieveWeb = async () => {
           emit({ type: "pipeline", stage: "preparing" });
+          const activeTopic = extractConversationTopic(question, history);
           const topic = buildWebSearchQuery(question, history);
-          const searchQuery = /\b(?:sekarang|hari ini|terbaru|terkini|latest|today|news|berita)\b/i.test(question) && !/\b(?:terkini|latest)\b/i.test(topic) ? topic.slice(0, 140) + " terkini" : topic;
+          const wantsMore = isMoreSearchFollowUp(question);
+          const priorUrls = new Set<string>(
+            recentMessages.flatMap((m) =>
+              (m.webResults ?? []).map((w) => w.url.split("#")[0].replace(/\/$/, "").toLowerCase())
+            )
+          );
+          const wantsYoutube = /\b(?:youtube|yt|video)\b/i.test(question);
+          const baseQuery =
+            wantsYoutube && !/\byoutube\b/i.test(topic)
+              ? `site:youtube.com/watch ${activeTopic || topic}`
+              : topic;
+          const searchQuery =
+            /\b(?:sekarang|hari ini|terbaru|terkini|latest|today|news|berita)\b/i.test(question) &&
+            !/\b(?:terkini|latest)\b/i.test(baseQuery)
+              ? baseQuery.slice(0, 140) + " terkini"
+              : baseQuery;
           emit({ type: "pipeline", stage: "searching", query: searchQuery });
           let searchFailed = false;
           try {
-            webResults = normalizeWebResults(
-              await searchWeb(searchQuery, 6, AbortSignal.any([activeSignal, AbortSignal.timeout(8_000)]))
+            const rawSearch = await searchWeb(
+              searchQuery,
+              8,
+              AbortSignal.any([activeSignal, AbortSignal.timeout(8_000)])
             );
+            const relevant = scoreAndFilterRelevance(
+              rawSearch,
+              searchQuery,
+              activeTopic,
+              priorUrls,
+              wantsMore
+            );
+            webResults = normalizeWebResults(relevant.slice(0, 6));
           } catch (e) {
             searchFailed = true;
             console.warn("[api/assistant/chat] Web search:", e);

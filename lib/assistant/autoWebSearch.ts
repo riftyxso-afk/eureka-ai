@@ -2,13 +2,14 @@ type Turn = { role: string; content: string };
 
 const FRESH = /\b(?:berita|kabar terkini|update|terbaru|terkini|saat ini|hari ini|minggu ini|bulan ini|tahun ini|sekarang|barusan|kemarin|cuaca|kurs|nilai tukar|harga|biaya|tarif|jadwal|skor|klasemen|presiden|menteri|ceo|versi terbaru|rilis|latest|recent|news|currently|today|weather|price|exchange rate|stock)\b/i;
 const SEARCH = /\b(?:cari(?:kan)?|telusuri|cek(?:kan)?|verifikasi|browse|search|look up)\b/i;
+const MORE_SOURCE_RE = /\b(?:(?:video|youtube|yt|link|tautan|sumber|referensi|artikel)\s+(?:lagi|lain(?:nya)?|tambahan|baru)|cari\s+lagi)\b/i;
 const LOCAL = /\b(?:catatan(?:ku)?|dokumen(?:ku)?|lampiran|materi (?:ini|terlampir)|progres(?:ku)?|streak(?:ku)?|jadwal(?:ku)?|akun(?:ku)?)\b/i;
 const GREETING = /^(?:hai|halo|hello|hi|terima kasih|makasih|oke|ok|siap)[!.\s]*$/i;
 
 /** A cheap first pass; the model can request one search for unknown facts too. */
 export function shouldAutoSearch(question: string, history: readonly Turn[] = []): boolean {
   if (GREETING.test(question.trim())) return false;
-  if (SEARCH.test(question) && !LOCAL.test(question)) return true;
+  if ((SEARCH.test(question) || MORE_SOURCE_RE.test(question)) && !LOCAL.test(question)) return true;
   if (LOCAL.test(question) && !/\b(?:web|internet|online|terbaru|berita)\b/i.test(question)) return false;
   if (FRESH.test(question)) {
     // "Jelaskan sekarang" and "buat kuis hari ini" are actions, not fresh facts.

@@ -26,7 +26,9 @@ export interface SearchResult {
  * (yang bisa memunculkan hasil tentang mesin pencari seperti Google/Brave).
  */
 export function cleanSearchQuery(raw: string): string {
-  const q = raw
+  const siteOps = raw.match(/\bsite:[^\s]+/gi) ?? [];
+  const withoutSite = raw.replace(/\bsite:[^\s]+/gi, " ");
+  const q = withoutSite
     .toLowerCase()
     .replace(/https?:\/\/\S+/g, " ")
     .replace(/[.,!?;:()"'“”‘’]+/g, " ")
@@ -38,9 +40,13 @@ export function cleanSearchQuery(raw: string): string {
     .replace(/\b(rumusnya|rumus-nya|rumus2|rumus²)\b/g, "rumus")
     .replace(/\s+/g, " ")
     .trim();
-  // Hasil bersih terlalu pendek → kembalikan teks asli (jangan dikorup).
-  if (q.length < 4) return raw.trim().slice(0, 200);
-  return q.slice(0, 160);
+  const base = q.length < 4 ? withoutSite.trim() : q;
+  const combined = [...siteOps.map((s) => s.toLowerCase()), base]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+  if (combined.length < 4) return raw.trim().slice(0, 200);
+  return combined.slice(0, 180);
 }
 
 /** Domain yang hasilnya hampir selalu noise (sosial & mesin pencari). */
