@@ -6,23 +6,14 @@ import { aiChatJson } from "@/lib/ai";
 import { AI_SAFETY_GUARDRAIL } from "@/lib/prompts/safety";
 import { getVideoTranscript } from "@/lib/videoTranscript";
 import { findStudySources, getStudySeries, getZapiCaptions, hasZapi, ZapiError } from "@/lib/zapi-study";
-import { searchWeb } from "@/lib/firecrawl";
-import { scoreAndFilterRelevance } from "@/lib/assistant/webSearchQuery";
 import { checkRateLimit, ensureRateLimitPrune } from "@/lib/rateLimit";
-import type { StudySource } from "@/lib/study-sources-types";
 
 export const runtime = "nodejs";
 export const maxDuration = 90;
-const query = z.string().trim().min(2).max(240);
+const query = z.string().trim().min(3).max(240);
 const code = z.string().trim().toUpperCase().regex(/^[A-Z]{4}$/);
 const answer = z.string().trim().min(8).max(3000);
 const inputSchema = z.discriminatedUnion("action", [
-  z.object({
-    action: z.literal("research"),
-    query,
-    kind: z.enum(["web", "video", "paper"]).default("web"),
-    depth: z.enum(["fast", "deep"]).default("fast"),
-  }),
   z.object({ action: z.literal("papers"), query }),
   z.object({ action: z.literal("debate"), query }),
   z.object({ action: z.literal("debateFeedback"), query, answer, question: z.string().max(650) }),
@@ -60,51 +51,15 @@ export async function POST(req: NextRequest) {
   if (auth.error) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const parsed = inputSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Periksa kembali isianmu." }, { status: 400 });
-  const input = parsed.data;
-  if (input.action !== "research" && !hasZapi()) return NextResponse.json({ error: "Sumber Zapi belum diaktifkan." }, { status: 503 });
+  if (!hasZapi()) return NextResponse.json({ error: "Sumber Zapi belum diaktifkan." }, { status: 503 });
   ensureRateLimitPrune();
-  if (!checkRateLimit("study-sources:" + auth.userId, 30, 60 * 60_000).ok) {
+  if (!checkRateLimit("study-sources:" + auth.userId, 20, 60 * 60_000).ok) {
     return NextResponse.json({ error: "Batas permintaan studio tercapai. Coba lagi nanti." }, { status: 429 });
   }
 
+  const input = parsed.data;
   const signal = req.signal;
   try {
-    if (input.action === "research") {
-      const limit = input.depth === "deep" ? 10 : 7;
-      let items: StudySource[] = [];
-      if (hasZapi()) {
-        items = await findStudySources(input.kind, input.query, signal).catch(() => []);
-      }
-      if (!items.length) {
-        const q =
-          input.kind === "paper"
-            ? `${input.query} jurnal ilmiah penelitian`
-            : input.kind === "video"
-              ? `site:youtube.com/watch ${input.query}`
-              : input.query;
-        const webHits = await searchWeb(q, limit, AbortSignal.any([signal, AbortSignal.timeout(12_000)])).catch(() => []);
-        items = webHits
-          .map((hit): StudySource | null => {
-            try {
-              const u = new URL(hit.url);
-              const ytId = extractYoutubeVideoId(hit.url);
-              if (input.kind === "video" && !ytId) return null;
-              return {
-                kind: input.kind === "paper" ? "paper" : ytId ? "video" : "web",
-                title: hit.title.slice(0, 220),
-                url: ytId ? `https://www.youtube.com/watch?v=${ytId}` : hit.url,
-                excerpt: hit.description.slice(0, 700),
-                byline: ytId ? "YouTube" : u.hostname.replace(/^www\./, ""),
-              };
-            } catch {
-              return null;
-            }
-          })
-          .filter((x): x is StudySource => x !== null);
-      }
-      const relevant = scoreAndFilterRelevance(items, input.query, input.query).slice(0, limit);
-      return NextResponse.json({ sources: relevant }, { headers: { "Cache-Control": "private, no-store" } });
-    }
     if (input.action === "papers") return NextResponse.json({ sources: await findStudySources("paper", input.query, signal) });
     if (input.action === "series" || input.action === "seriesFeedback") {
       const series = await getStudySeries(input.code, signal);
