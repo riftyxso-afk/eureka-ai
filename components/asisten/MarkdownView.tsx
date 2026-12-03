@@ -11,7 +11,7 @@ import rehypeKatex from "rehype-katex";
 import { normalizeMathDelimiters } from "@/lib/mathText";
 import CodeBlock from "@/components/note/CodeBlock";
 import ReadingTable from "@/components/ui/ReadingTable";
-import { causalChainSteps, remarkAnswerLineBreaks, remarkTextTimelines } from "@/lib/assistant/answerFormatting";
+import { causalChainSteps, remarkAnswerLineBreaks, remarkTextTimelines, sanitizeAiMarkdown } from "@/lib/assistant/answerFormatting";
 import "./answer-content.css";
 
 interface MarkdownViewProps {
@@ -29,7 +29,7 @@ interface MarkdownViewProps {
 function MarkdownView({ content, className = "", inline = false }: MarkdownViewProps) {
   // AI sering menulis rumus dengan \(...\), \[...\], atau \begin{align}...
   // yang tidak dikenali remark-math. Normalisasi dulu agar KaTeX merendernya.
-  let normalized = normalizeMathDelimiters(content);
+  let normalized = normalizeMathDelimiters(sanitizeAiMarkdown(content));
   if (inline && !normalized.includes("$") && /^\\(?:sqrt|frac|dfrac|tfrac|sum|int|alpha|beta|gamma|theta|pi|Delta|Sigma)\b/.test(normalized.trim())) {
     normalized = "$" + normalized.trim() + "$";
   }
@@ -66,13 +66,22 @@ function MarkdownView({ content, className = "", inline = false }: MarkdownViewP
             <blockquote {...props} className="answer-quote" />
           ),
           code: ({ className: codeClass, children, ...props }) => {
-            const isBlock = /language-/.test(codeClass ?? "");
-            if (isBlock) {
+            const raw = String(children ?? "");
+            const hasLang = /language-/.test(codeClass ?? "");
+            const isMultilineOrDiagram = raw.includes("\n") || /[├└┬┴┼─│]/.test(raw);
+            if (hasLang) {
               return (
                 <CodeBlock
-                  code={String(children ?? "").replace(/\n$/, "")}
+                  code={raw.replace(/\n$/, "")}
                   className={codeClass}
                 />
+              );
+            }
+            if (isMultilineOrDiagram) {
+              return (
+                <pre className="answer-plain-block">
+                  <code>{raw.replace(/\n$/, "")}</code>
+                </pre>
               );
             }
             return (

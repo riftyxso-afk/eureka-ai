@@ -1,3 +1,76 @@
+/**
+ * Bersihkan kebocoran tag HTML mentah yang sering ditulis LLM (mis. `<ul><li>...</li></ul>`
+ * di dalam sel tabel Markdown, atau `<b>`, `<i>`, `<p>`) menjadi Markdown rapi
+ * TANPA mengaktifkan `rehype-raw` (tetap aman dari XSS).
+ * Blok kode berpagar (```...```) dan inline code (`...`) dibiarkan utuh.
+ */
+export function sanitizeAiMarkdown(raw: string): string {
+  if (!raw || !raw.includes("<")) return raw;
+
+  const lines = raw.replace(/\r\n/g, "\n").split("\n");
+  const out: string[] = [];
+  let inFence = false;
+
+  const cleanInlineHtml = (segment: string, isTableRow: boolean): string => {
+    // Jangan sentuh inline code `...`
+    const parts = segment.split(/(`[^`]*`)/g);
+    return parts
+      .map((part, idx) => {
+        if (idx % 2 === 1) return part;
+        if (!part.includes("<")) return part;
+        let s = part;
+        // <ul> / <ol> berisi <li>...</li>
+        s = s.replace(/<(ul|ol)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_m, tag: string, inner: string) => {
+          const items = [...inner.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)]
+            .map((match) => match[1].replace(/<\/?p\b[^>]*>/gi, "").trim())
+            .filter(Boolean);
+          if (!items.length) return inner.replace(/<\/?(?:ul|ol|li)\b[^>]*>/gi, "").trim();
+          if (isTableRow) {
+            return items.map((item, i) => (tag.toLowerCase() === "ol" ? `${i + 1}. ${item}` : `• ${item}`)).join("<br>");
+          }
+          return "\n" + items.map((item, i) => (tag.toLowerCase() === "ol" ? `${i + 1}. ${item}` : `- ${item}`)).join("\n") + "\n";
+        });
+        // Sisa <li> lepas tanpa <ul>/<ol>
+        if (/<li\b/i.test(s)) {
+          s = s.replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_m, item: string) =>
+            isTableRow ? `• ${item.trim()}<br>` : `\n- ${item.trim()}`
+          );
+          s = s.replace(/<\/?(?:ul|ol|li)\b[^>]*>/gi, "");
+        }
+        s = s
+          .replace(/<(?:strong|b)\b[^>]*>([\s\S]*?)<\/(?:strong|b)>/gi, "**$1**")
+          .replace(/<(?:em|i)\b[^>]*>([\s\S]*?)<\/(?:em|i)>/gi, "*$1*")
+          .replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, "`$1`")
+          .replace(/<p\b[^>]*>([\s\S]*?)<\/p>/gi, (_m, inner: string) =>
+            isTableRow ? `${inner.trim()}<br>` : `${inner.trim()}\n`
+          )
+          .replace(/<\/?(?:div|span|section|article|header|footer|p|ul|ol|li)\b[^>]*>/gi, "")
+          .replace(/(?:<br\s*\/?>\s*){2,}/gi, "<br>")
+          .replace(/<br\s*\/?>\s*(?=\|)/gi, " ")
+          .replace(/<br\s*\/?>\s*$/gi, "");
+        return s;
+      })
+      .join("");
+  };
+
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence;
+      out.push(line);
+      continue;
+    }
+    if (inFence) {
+      out.push(line);
+      continue;
+    }
+    const trimmed = line.trim();
+    const isTableRow = trimmed.startsWith("|") || (trimmed.includes("|") && /\|[^|]+\|/.test(trimmed));
+    out.push(cleanInlineHtml(line, isTableRow));
+  }
+
+  return out.join("\n");
+}
+
 /** Recognize explicit, short arrow chains, not prose or mathematical implications. */
 export function causalChainSteps(text: string): string[] | null {
   if (!text.includes("→") && !text.includes("->")) return null;

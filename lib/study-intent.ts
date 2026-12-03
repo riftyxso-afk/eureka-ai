@@ -1,7 +1,7 @@
 export type StudyActivity = "mindmap" | "quiz" | "essay" | "plan" | "image" | "artifact";
 
 const HIERARCHY_NOUN_RE =
-  /mind\s*map|peta\s*konsep|hierarki|heirarki|silsilah|pohon\s*(?:kehidupan|keluarga|filogeni|keputusan)|filogeni|taksonomi|klasifikasi|bagan|struktur\s*(?:organisasi|sel|atom|pemerintahan|bumi|lapisan)|rantai\s*makanan|jaring[- ]jaring\s*makanan|family\s*tree|diagram\s*(?:pohon|alur|cabang|hierarki|silsilah)|skema\s*(?:alur|proses|klasifikasi)/i;
+  /mind\s*map|peta\s*konsep|hierarki|heirarki|silsilah|pohon\s*(?:kehidupan|keluarga|kekerabatan|filogeni|keputusan)|kekerabatan|garis\s+keturunan|dinasti|wangsa|filogeni|taksonomi|klasifikasi|bagan|struktur\s*(?:organisasi|sel|atom|pemerintahan|bumi|lapisan)|rantai\s*makanan|jaring[- ]jaring\s*makanan|family\s*tree|diagram\s*(?:pohon|alur|cabang|hierarki|silsilah)|skema\s*(?:alur|proses|klasifikasi)/i;
 
 const DIRECT_ACTION_RE =
   /\b(buat\w*|bikin\w*|susun\w*|gambarkan|gambar\w*|petakan|tampilkan|berikan|beri|generate|create|draw|adakan|uji|urutkan|kelompokkan)\b/i;

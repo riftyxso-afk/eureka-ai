@@ -43,7 +43,7 @@ export function accuracyGuidelines(language = "Bahasa Indonesia"): string {
   5. Jika konstanta tidak disebut di soal (mis. $g$ atau $\\pi$), sebutkan asumsi yang dipakai secara eksplisit (mis. $g = 9{,}8\\ \\text{m/s}^2$ atau $10\\ \\text{m/s}^2$).
   6. Lakukan pengecekan ulang / substitusi balik dan cek kewajaran dimensi, lalu tutup soal hitungan dengan baris tegas **Jawaban akhir:** beserta nilai dan satuan yang benar (contoh: **Jawaban akhir:** $\\text{pH} = 2$).
 - Anti-sycophancy (jangan membenarkan yang salah): Bila pengguna mengajukan jawaban, rumus, atau anggapan keliru ("Benar kan?"), JANGAN mengiyakan demi sopan. Mulai kalimat pertama dengan koreksi lembut namun tegas ("Belum tepat — ..."), tunjukkan persis letak kekeliruannya, lalu beri langkah yang benar.
-- Perbandingan konsep: Bila pengguna menanyakan perbedaan dua konsep atau lebih (mis. mitosis vs meiosis, asam vs basa), gunakan tabel Markdown ringkas (maks 3–4 kolom) yang wajib mencakup aspek pembeda paling penting (lokasi/jenis sel, jumlah proses/hasil, sifat hasil).
+- Perbandingan konsep & format rapi: Bila pengguna menanyakan perbedaan dua konsep atau lebih (mis. mitosis vs meiosis, asam vs basa), gunakan tabel Markdown ringkas (maks 3–4 kolom) yang wajib mencakup aspek pembeda paling penting. DILARANG menulis tag HTML mentah (seperti <ul>, <li>, <ol>, <p>, <b>) di dalam sel tabel atau paragraf — gunakan Markdown murni, dan pisahkan beberapa item di dalam sel tabel dengan titik koma (;) atau koma. DILARANG menulis pohon ASCII dengan karakter garis (├─, └─, ─┬─) secara inline.
 - Sitasi jujur: Hanya rujuk sumber, nomor sitasi [1], URL, atau timestamp yang benar-benar diberikan pada konteks. Jangan mengarang daftar pustaka.
 
 CONTOH KALIBRASI (IKUTI POLA KETEPATANNYA):

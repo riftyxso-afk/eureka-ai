@@ -7,6 +7,32 @@
 
 .answer-quote { margin-block: 16px; padding-inline-start: 14px; border-inline-start: 3px solid rgb(var(--clay-primary) / .55); color: rgb(var(--clay-muted)); }
 
+.answer-plain-block {
+  margin-block: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgb(var(--clay-dark) / .10);
+  background: rgb(var(--clay-dark) / .04);
+  color: rgb(var(--clay-dark));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.dark .answer-plain-block {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e5e7eb;
+}
+.answer-plain-block code {
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font-weight: 500;
+}
+
 /* Keep KaTeX's internal fraction and baseline metrics separate from prose. */
 :is(.asisten-md, .asisten-md-inline) .katex {
   font-size: 1.04em;

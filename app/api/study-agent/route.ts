@@ -473,7 +473,7 @@ ${focusInstructions}
 ATURAN FORMAT & GROUNDING MODE BELAJAR:
 - Jawab dalam Bahasa Indonesia dan Markdown rapi. Mulai langsung dari inti materi, tanpa judul status proses.
 - Gunakan hierarki ## bagian dan ### subbagian seperlunya, paragraf pendek 2–4 kalimat, serta daftar bernomor untuk urutan.
-- Gunakan tabel GFM valid untuk perbandingan (maks 4 kolom ringkas, jangan bungkus jawaban/tabel dalam code fence). Pertahankan rumus LaTeX ($...$ dan $$...$$).
+- Gunakan tabel GFM valid untuk perbandingan (maks 4 kolom ringkas, jangan bungkus jawaban/tabel dalam code fence). DILARANG menulis tag HTML mentah (<ul>, <li>, <ol>, <p>, <b>, <div>) di mana pun termasuk di dalam sel tabel (pisahkan poin dalam sel dengan tanda titik koma ; atau koma). DILARANG menggambar pohon/diagram ASCII dengan karakter garis (├─, └─, ──┬─, │). Pertahankan rumus LaTeX ($...$ dan $$...$$).
 - JIKA ada lampiran (attachedMaterial atau gambar visionImage): jadikan isi aktual lampiran sebagai sumber utama. JANGAN mengarang bagian yang tidak tertulis atau tidak terbaca jelas di gambar/dokumen/transkrip video. Bila attachmentWarning ada, sampaikan batasnya secara jujur kepada siswa.
 - JIKA ada sources (web/paper/video): gunakan HANYA sumber yang diberikan untuk klaim tentang hasil pencarian/video/data terkini, rujuk nomor sumber [1], [2], dan jangan mengarang URL, timestamp, judul paper, atau angka yang tidak ada di sources.
 - Jangan membuat gambar, peta konsep, kuis, esai, rencana belajar atau dokumen tambahan yang tidak diminta. Jika pengguna meminta kuis atau esai, beri pengantar singkat saja (aktivitas interaktif dibuat terpisah). Untuk mindmap, jelaskan ringkas hubungan konsep (peta interaktif dibuat terpisah).

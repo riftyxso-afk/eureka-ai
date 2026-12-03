@@ -149,3 +149,25 @@ test("Hierarchy/silsilah prompts auto-trigger interactive tree mindmap with orth
   assert.equal(layout.edges.length, 5);
   assert.match(layout.edges[0].path, /^M .+ V .+ H .+ V /, "Tree edges must use crisp orthogonal family-tree paths");
 });
+
+test("sanitizeAiMarkdown converts raw HTML tags inside table cells and prose while preserving code blocks", () => {
+  const fmt = loadTs("lib/assistant/answerFormatting.ts");
+  const dirtyTable = [
+    "| 8 | Anak-anak Pandu | Putra-putri | <ul><li>Yudhishthira (anak Kunti)</li><li>Bhima (anak Kunti)</li></ul> |",
+    "Ini <b>penting</b> dan lihat contoh `<ul>` di inline code.",
+    "```html",
+    "<ul><li>Tetap utuh di code block</li></ul>",
+    "```",
+  ].join("\n");
+
+  const cleaned = fmt.sanitizeAiMarkdown(dirtyTable);
+  const lines = cleaned.split("\n");
+  assert.ok(!lines[0].includes("<ul>") && !lines[0].includes("<li>"), `Table cell still has raw ul/li: ${lines[0]}`);
+  assert.ok(lines[0].includes("• Yudhishthira (anak Kunti)<br>• Bhima (anak Kunti)"));
+  assert.ok(lines[1].includes("**penting**") && lines[1].includes("`<ul>`"));
+  assert.equal(lines[3], "<ul><li>Tetap utuh di code block</li></ul>");
+
+  const mdView = fs.readFileSync("components/asisten/MarkdownView.tsx", "utf8");
+  assert.ok(mdView.includes("sanitizeAiMarkdown"), "MarkdownView must run sanitizeAiMarkdown");
+  assert.ok(mdView.includes("answer-plain-block"), "MarkdownView must render multiline/ASCII code blocks as <pre className='answer-plain-block'>");
+});
