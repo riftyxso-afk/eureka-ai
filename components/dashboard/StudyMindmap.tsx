@@ -37,6 +37,7 @@ export default function StudyMindmap({ nodes, busy = false, disabled = false, on
   nodes: StudyMapNode[]; busy?: boolean; disabled?: boolean; onExplore: (prompt: string) => void;
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [brokenImages, setBrokenImages] = useState<Set<string>>(new Set());
   const [zoom, setZoom] = useState(1);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -83,7 +84,7 @@ export default function StudyMindmap({ nodes, busy = false, disabled = false, on
     element.scrollTo({ left: Math.max(0, (layoutStudyMap(nodes, collapsed, next).width - element.clientWidth) / 2), top: 0 });
   }
 
-  function exportPng() {
+  async function exportPng() {
     if (!root) return;
     const full = layoutStudyMap(nodes, collapsed, 1);
     const dpr = 2;
@@ -95,6 +96,27 @@ export default function StudyMindmap({ nodes, busy = false, disabled = false, on
     canvas.height = h * dpr;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+
+    // Best-effort preload node images for circular avatar drawing
+    const loadedImgs = new Map<string, HTMLImageElement>();
+    await Promise.all(
+      full.positions.map(async ({ node }) => {
+        if (!node.image || brokenImages.has(node.image)) return;
+        try {
+          const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const el = new Image();
+            el.crossOrigin = "anonymous";
+            el.referrerPolicy = "no-referrer";
+            el.onload = () => resolve(el);
+            el.onerror = reject;
+            el.src = node.image!;
+          });
+          loadedImgs.set(node.id, img);
+        } catch {
+          // Lewati bila CORS tidak mengizinkan — kotak tetap rapi
+        }
+      })
+    );
 
     ctx.scale(dpr, dpr);
     ctx.fillStyle = "#ffffff";
@@ -120,21 +142,55 @@ export default function StudyMindmap({ nodes, busy = false, disabled = false, on
       ctx.strokeStyle = style.stroke;
       ctx.lineWidth = isRoot ? 2.2 : 1.6;
 
-      const r = 10;
+      const r = 12;
       const { x, y } = item;
       ctx.beginPath();
       ctx.roundRect(x, y, MAP_NODE_WIDTH, MAP_NODE_HEIGHT, r);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = style.text;
-      ctx.font = `${isRoot ? "800" : "700"} 12.5px system-ui, -apple-system, sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      const lines = wrapCanvasText(ctx, item.node.label, MAP_NODE_WIDTH - 20, 3);
-      const lineH = 16;
-      const startY = y + MAP_NODE_HEIGHT / 2 - ((lines.length - 1) * lineH) / 2;
-      lines.forEach((line, idx) => ctx.fillText(line, x + MAP_NODE_WIDTH / 2, startY + idx * lineH));
+      const avatar = loadedImgs.get(item.node.id);
+      if (avatar) {
+        const avSize = 46;
+        const avX = x + 11;
+        const avY = y + (MAP_NODE_HEIGHT - avSize) / 2;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(avX + avSize / 2, avY + avSize / 2, avSize / 2, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        ctx.clip();
+        const scale = Math.max(avSize / avatar.naturalWidth, avSize / avatar.naturalHeight);
+        const dw = avatar.naturalWidth * scale;
+        const dh = avatar.naturalHeight * scale;
+        ctx.drawImage(avatar, avX + (avSize - dw) / 2, avY + (avSize - dh) / 2, dw, dh);
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(avX + avSize / 2, avY + avSize / 2, avSize / 2, 0, Math.PI * 2);
+        ctx.strokeStyle = style.stroke;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = style.text;
+        ctx.font = `${isRoot ? "800" : "700"} 12px system-ui, -apple-system, sans-serif`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        const textX = avX + avSize + 10;
+        const maxW = MAP_NODE_WIDTH - avSize - 28;
+        const lines = wrapCanvasText(ctx, item.node.label, maxW, 3);
+        const lineH = 15;
+        const startY = y + MAP_NODE_HEIGHT / 2 - ((lines.length - 1) * lineH) / 2;
+        lines.forEach((line, idx) => ctx.fillText(line, textX, startY + idx * lineH));
+      } else {
+        ctx.fillStyle = style.text;
+        ctx.font = `${isRoot ? "800" : "700"} 12.5px system-ui, -apple-system, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const lines = wrapCanvasText(ctx, item.node.label, MAP_NODE_WIDTH - 20, 3);
+        const lineH = 16;
+        const startY = y + MAP_NODE_HEIGHT / 2 - ((lines.length - 1) * lineH) / 2;
+        lines.forEach((line, idx) => ctx.fillText(line, x + MAP_NODE_WIDTH / 2, startY + idx * lineH));
+      }
     }
 
     const link = document.createElement("a");
@@ -153,7 +209,7 @@ export default function StudyMindmap({ nodes, busy = false, disabled = false, on
       </div>
       <div className="study-map-head-actions">
         {root && !busy && (
-          <button type="button" className="study-map-expand" onClick={exportPng} title="Unduh bagan sebagai PNG">
+          <button type="button" className="study-map-expand" onClick={() => void exportPng()} title="Unduh bagan sebagai PNG">
             <Download size={15} aria-hidden="true" />Unduh PNG
           </button>
         )}
@@ -180,9 +236,10 @@ export default function StudyMindmap({ nodes, busy = false, disabled = false, on
         </svg>
         {layout.positions.map(({ node, x, y, depth, branch }) => {
           const hasChildren = nodes.some(child => child.parentId === node.id);
+          const hasImg = Boolean(node.image && !brokenImages.has(node.image));
           return <div
             key={node.id}
-            className="study-map-node"
+            className={`study-map-node${hasImg ? " has-image" : ""}`}
             data-root={depth === 0}
             data-depth={depth}
             data-branch={branch}
@@ -191,8 +248,29 @@ export default function StudyMindmap({ nodes, busy = false, disabled = false, on
             style={{ transform: `translate(${x}px, ${y}px)` }}
           >
             <button type="button" onClick={() => setSelected(node.id)} aria-pressed={selected === node.id}>
-              <strong>{node.label}</strong>
-              {node.detail && <small>{node.detail}</small>}
+              {hasImg && (
+                <span className="study-map-avatar" aria-hidden="true">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={node.image}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setBrokenImages((prev) => {
+                        const next = new Set(prev);
+                        next.add(node.image!);
+                        return next;
+                      })
+                    }
+                  />
+                </span>
+              )}
+              <span className="study-map-node-copy">
+                <strong>{node.label}</strong>
+                {node.detail && <small>{node.detail}</small>}
+              </span>
             </button>
             {hasChildren && <button type="button" className="study-map-toggle" aria-label={`${collapsed.has(node.id) ? "Buka" : "Tutup"} cabang ${node.label}`} aria-expanded={!collapsed.has(node.id)} onClick={() => setCollapsed(previous => { const next = new Set(previous); if (next.has(node.id)) next.delete(node.id); else next.add(node.id); return next; })}><ChevronDown size={14} /></button>}
           </div>;
@@ -205,7 +283,31 @@ export default function StudyMindmap({ nodes, busy = false, disabled = false, on
       <button type="button" aria-label="Renggangkan cabang" disabled={zoom >= 2.5} onClick={() => setZoom(value => Math.min(2.5, value + .15))}><Plus size={17} /></button>
       <button type="button" aria-label="Pusatkan peta" onClick={fit}><Maximize2 size={16} /></button>
     </div></div>
-    {active && <div className="study-map-detail"><strong>{active.label}</strong><p>{active.detail}</p><button type="button" disabled={disabled || busy} onClick={() => { setExpanded(false); onExplore(`Jelaskan konsep “${active.label}” dalam bagan “${root?.label}” dengan contoh konkret, lalu bantu aku menguji pemahamanku.`); }}>Bahas cabang ini<ArrowUpRight size={16} /></button></div>}
+    {active && <div className="study-map-detail">
+      <div className="study-map-detail-head">
+        {active.image && !brokenImages.has(active.image) && (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={active.image}
+            alt={active.label}
+            className="study-map-detail-thumb"
+            referrerPolicy="no-referrer"
+            onError={() =>
+              setBrokenImages((prev) => {
+                const next = new Set(prev);
+                next.add(active.image!);
+                return next;
+              })
+            }
+          />
+        )}
+        <div>
+          <strong>{active.label}</strong>
+          <p>{active.detail}</p>
+        </div>
+      </div>
+      <button type="button" disabled={disabled || busy} onClick={() => { setExpanded(false); onExplore(`Jelaskan konsep “${active.label}” dalam bagan “${root?.label}” dengan contoh konkret, lalu bantu aku menguji pemahamanku.`); }}>Bahas cabang ini<ArrowUpRight size={16} /></button>
+    </div>}
   </section>;
 
   return <>

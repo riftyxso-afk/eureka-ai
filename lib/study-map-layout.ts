@@ -1,7 +1,7 @@
 import type { StudyMapNode } from "./study-mindmap";
 
-export const MAP_NODE_WIDTH = 186;
-export const MAP_NODE_HEIGHT = 78;
+export const MAP_NODE_WIDTH = 216;
+export const MAP_NODE_HEIGHT = 84;
 
 export interface PositionedMapNode {
   node: StudyMapNode;

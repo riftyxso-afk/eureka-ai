@@ -1,7 +1,7 @@
 import { learningContext,observeLearning } from "@/lib/learningPreferences";
 import { isHierarchyRequest, requestedStudyActivities, requestedStudyArtifact } from "@/lib/study-intent";
 import { readStudyArtifact, saveStudyArtifact } from "@/lib/study-artifacts";
-import { fetchStudyVisualImages, type StudyVisualImage } from "@/lib/study-images";
+import { enrichMapNodesWithImages, fetchStudyVisualImages, type StudyVisualImage } from "@/lib/study-images";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { connectorChatContext } from "@/lib/connectors/tools";
@@ -534,9 +534,9 @@ ${AI_SAFETY_GUARDRAIL}`,
             };
             try {
               await aiChatStream({
-                system: `Buat bagan pohon hierarki / silsilah / peta konsep interaktif berdasarkan materi yang diberikan. Keluarkan NDJSON saja: satu objek JSON lengkap per baris {"id":"...","parentId":null|"id_induk","label":"...","detail":"..."}. Baris pertama HARUS akar utama dengan parentId:null. Berikutnya cabang dan anak cabang secara runtut dari atas ke bawah; parentId HARUS id yang sudah dikeluarkan di baris sebelumnya. Buat 10–26 node yang kaya dan akurat dengan kedalaman 3–5 tingkat agar silsilah/hierarki tergambar jelas seperti pohon keluarga / bagan taksonomi. id hanya huruf/angka/underscore, label singkat padat (maks 60 karakter), detail penjelasan singkat (maks 260 karakter). Tiap node harus faktual sesuai materi (jangan mengarang fakta). Bahasa Indonesia. Jangan code fence, jangan teks pengantar di luar baris JSON.`,
+                system: `Buat bagan pohon hierarki / silsilah / peta konsep interaktif berdasarkan materi yang diberikan. Keluarkan NDJSON saja: satu objek JSON lengkap per baris {"id":"...","parentId":null|"id_induk","label":"...","detail":"...","imageQuery":"..."}. Baris pertama HARUS akar utama dengan parentId:null. Berikutnya cabang dan anak cabang secara runtut dari atas ke bawah; parentId HARUS id yang sudah dikeluarkan di baris sebelumnya. Buat 10–26 node yang kaya dan akurat dengan kedalaman 3–5 tingkat agar silsilah/hierarki tergambar jelas seperti pohon keluarga / bagan taksonomi. id hanya huruf/angka/underscore, label singkat padat (maks 60 karakter), detail penjelasan singkat (maks 260 karakter). Isi "imageQuery" (opsional, 1–3 kata nama tokoh/planet/organisme/objek konkret dalam bahasa Inggris atau nama aslinya untuk mencari ilustrasi Wikipedia, mis. "Bhishma", "Bacteria", "Earth") bila simpul punya wujud visual; kosongkan bila abstrak. Tiap node harus faktual sesuai materi (jangan mengarang fakta). Bahasa Indonesia. Jangan code fence, jangan teks pengantar di luar baris JSON.`,
                 user: JSON.stringify({ prompt, material: result.content.slice(0, 16000) }),
-                signal, speedMode: "fast", temperature: 0.15, maxTokens: 3200,
+                signal, speedMode: "fast", temperature: 0.15, maxTokens: 3400,
                 onReset: () => { nodes = []; pendingLine = ""; emit({ type: "mindmap", nodes }); },
               }, event => {
                 if (event.type !== "token") return;
@@ -548,9 +548,15 @@ ${AI_SAFETY_GUARDRAIL}`,
               });
               if (pendingLine.trim()) acceptLine(pendingLine);
               if (nodes.length < 2) throw new Error("Incomplete map");
+              const enriched = await enrichMapNodesWithImages(nodes, signal);
+              nodes = enriched;
+              if (!signal.aborted) emit({ type: "mindmap", nodes });
               interaction.mindmap = nodes;
             } catch {
-              if (nodes.length >= 2) interaction.mindmap = nodes;
+              if (nodes.length >= 2) {
+                interaction.mindmap = await enrichMapNodesWithImages(nodes, signal).catch(() => nodes);
+                if (!signal.aborted) emit({ type: "mindmap", nodes: interaction.mindmap });
+              }
               exported.errors.push("Bagan hierarki belum lengkap. Minta Momo membuat ulang bagan untuk melanjutkan.");
             }
           }

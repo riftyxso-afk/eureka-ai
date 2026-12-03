@@ -5,6 +5,8 @@ export const studyMapNodeSchema = z.object({
   parentId: z.string().max(40).nullable(),
   label: z.string().trim().min(1).max(90),
   detail: z.string().trim().max(360),
+  image: z.string().url().max(1000).optional(),
+  imageQuery: z.string().trim().max(80).optional(),
 });
 export type StudyMapNode = z.infer<typeof studyMapNodeSchema>;
 

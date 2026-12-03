@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { aiChatJson, hasAiKey } from "./ai";
+import type { StudyMapNode } from "./study-mindmap";
 
 export const studyVisualImageSchema = z.object({
   url: z.string().url().max(1200),
@@ -343,5 +344,131 @@ export async function fetchStudyVisualImages(
     return verified;
   } catch {
     return [];
+  }
+}
+
+function cleanNodeLookupTitle(node: Pick<StudyMapNode, "label" | "imageQuery">): string {
+  const raw = (node.imageQuery || node.label || "").trim();
+  if (!raw) return "";
+  // Buang keterangan dalam kurung seperti "Bhishma (Putra Shantanu)" -> "Bhishma"
+  const withoutParens = raw.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+  const base = withoutParens.length >= 2 ? withoutParens : raw;
+  // Buang awalan nomor / "Bab X:" / "Tingkat X:"
+  return base
+    .replace(/^(?:bab|tingkat|level|generasi|tahap|fase)\s*\d+\s*[:.\-–—]\s*/i, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 70);
+}
+
+interface BatchWikiResponse {
+  query?: {
+    normalized?: Array<{ from: string; to: string }>;
+    redirects?: Array<{ from: string; to: string }>;
+    pages?: Record<string, WikiPage>;
+  };
+}
+
+async function batchLookupNodeThumbnails(
+  lang: "en" | "id",
+  titles: string[],
+  signal?: AbortSignal
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  const unique = [...new Set(titles.map((t) => t.trim()).filter((t) => t.length >= 2))].slice(0, 40);
+  if (!unique.length) return result;
+
+  const endpoint = `https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({
+    action: "query",
+    format: "json",
+    redirects: "1",
+    titles: unique.join("|"),
+    prop: "pageimages",
+    piprop: "thumbnail",
+    pithumbsize: "240",
+    origin: "*",
+  });
+
+  const timeout = AbortSignal.timeout(4500);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  try {
+    const res = await fetch(endpoint, {
+      headers: { "User-Agent": WIKI_UA, Accept: "application/json" },
+      signal: combined,
+      cache: "no-store",
+    });
+    if (!res.ok) return result;
+    const data = (await res.json()) as BatchWikiResponse;
+    const normMap = new Map<string, string>();
+    for (const item of data.query?.normalized ?? []) normMap.set(item.from, item.to);
+    const redirMap = new Map<string, string>();
+    for (const item of data.query?.redirects ?? []) redirMap.set(item.from, item.to);
+
+    const pageThumbByTitle = new Map<string, string>();
+    for (const page of Object.values(data.query?.pages ?? {})) {
+      const thumb = page.thumbnail;
+      if (!page.title || !thumb?.source) continue;
+      if ((thumb.width ?? 0) < 80 || (thumb.height ?? 0) < 60) continue;
+      if (JUNK_IMAGE_RE.test(thumb.source) || JUNK_IMAGE_RE.test(page.title)) continue;
+      const url = normalizeWikiImageUrl(thumb.source);
+      if (url) pageThumbByTitle.set(page.title, url);
+    }
+
+    for (const orig of unique) {
+      let cur = normMap.get(orig) ?? orig;
+      for (let hop = 0; hop < 3 && redirMap.has(cur); hop++) {
+        cur = redirMap.get(cur)!;
+      }
+      const found = pageThumbByTitle.get(cur);
+      if (found) result.set(orig.toLowerCase(), found);
+    }
+  } catch {
+    // Abaikan — simpul tetap tampil rapi tanpa gambar
+  }
+  return result;
+}
+
+/**
+ * Perkaya simpul mindmap / bagan silsilah dengan gambar thumbnail bulat dari Wikipedia
+ * dalam 2 request batch paralel (~400ms total). Aman & tidak pernah gagal.
+ */
+export async function enrichMapNodesWithImages(
+  nodes: StudyMapNode[],
+  signal?: AbortSignal
+): Promise<StudyMapNode[]> {
+  if (!nodes.length) return nodes;
+  try {
+    const candidates = nodes.map((n) => ({
+      id: n.id,
+      query: cleanNodeLookupTitle(n),
+    }));
+    const queries = candidates.map((c) => c.query).filter(Boolean);
+    if (!queries.length) return nodes;
+
+    const [enMap, idMap] = await Promise.all([
+      batchLookupNodeThumbnails("en", queries, signal),
+      batchLookupNodeThumbnails("id", queries, signal),
+    ]);
+
+    return nodes.map((node, idx) => {
+      const q = candidates[idx].query.toLowerCase();
+      const image = node.image || (q ? enMap.get(q) ?? idMap.get(q) : undefined);
+      const cleanNode: StudyMapNode = {
+        id: node.id,
+        parentId: node.parentId,
+        label: node.label,
+        detail: node.detail,
+        ...(image ? { image } : {}),
+      };
+      return cleanNode;
+    });
+  } catch {
+    return nodes.map(({ id, parentId, label, detail, image }) => ({
+      id,
+      parentId,
+      label,
+      detail,
+      ...(image ? { image } : {}),
+    }));
   }
 }
