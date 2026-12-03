@@ -329,9 +329,8 @@ export function NoteProgressOverlay({
                     </span>
                   </div>
                   <AuraMeter
-                    value={Math.max(3, Math.min(100, percent))}
+                    value={Math.max(0, Math.min(100, percent))}
                     label="Progres pembuatan catatan"
-                    showControls
                   />
                 </div>
 

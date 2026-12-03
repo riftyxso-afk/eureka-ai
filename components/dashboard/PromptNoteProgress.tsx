@@ -30,9 +30,8 @@ export default function PromptNoteProgress({ generation }: { generation: ReturnT
           {job.jobId && <strong aria-hidden="true">{percent}%</strong>}
         </div>
         <AuraMeter
-          value={job.jobId ? percent : 6}
+          value={job.jobId ? percent : 0}
           label="Progres pembuatan catatan"
-          showControls
         />
       </div>
     )}

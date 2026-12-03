@@ -38,7 +38,7 @@ export function NoteGenerationProgress({ message, percent, steps, onBackground, 
     </div>
     <div className="note-generation-progress-card overflow-visible">
       <div className="note-generation-progress-heading">Progres pembuatan · {progress}%</div>
-      <AuraMeter label="Progres pembuatan catatan" value={progress} onDone={onDone} showControls />
+      <AuraMeter label="Progres pembuatan catatan" value={progress} onDone={onDone} />
       <div className="note-generation-current"><LoadingStatus stage={noteLoadingStage(steps.find(step => step.status === "active" && !step.isSubStep)?.id, message)} detail={message || "Menyiapkan materi…"} /></div>
     </div>
     {steps.length > 0 && <div className="note-generation-steps rounded-xl border border-violet-100 px-2 pb-2 dark:border-violet-900">
