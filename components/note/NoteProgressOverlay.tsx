@@ -11,6 +11,7 @@ import { detectNoteIntent } from "@/lib/assistant/noteIntent";
 import { buildChatTranscript } from "@/lib/assistant/chatTranscript";
 import { useNoteSteps, type NoteStep } from "@/components/note/useNoteSteps";
 import { NoteLoadingSteps } from "@/components/note/NoteLoadingSteps";
+import AuraMeter from "@/components/ui/AuraMeter";
 import type { NoteCreatePrefs } from "@/components/note/NoteCreateWizard";
 
 interface NoteProgressOverlayProps {
@@ -289,7 +290,7 @@ export function NoteProgressOverlay({
             initial={{ opacity: 0, y: 24, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ type: "spring", stiffness: 260, damping: 26 }}
-            className="w-full max-w-md rounded-clay-md border-2 border-clay-borderLight bg-clay-cream p-6 shadow-clay-lg"
+            className="w-full max-w-md overflow-visible rounded-clay-md border-2 border-clay-borderLight bg-clay-cream p-6 shadow-clay-lg"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -317,21 +318,21 @@ export function NoteProgressOverlay({
               </div>
             ) : (
               <>
-                {/* Progress bar */}
-                <div className="mt-5 h-3 w-full overflow-hidden rounded-full bg-clay-beige shadow-clay-inset">
-                  <motion.div
-                    className="h-full rounded-full bg-clay-primary"
-                    animate={{ width: `${Math.max(3, Math.min(100, percent))}%` }}
-                    transition={{ type: "spring", stiffness: 120, damping: 22 }}
+                {/* Aura Clash progress meter (full effect LV.1 → LV.2 → LV.3 MAX) */}
+                <div className="mt-4 overflow-visible">
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-clay-muted">
+                      {message}
+                    </span>
+                    <span className="text-xs font-extrabold tabular-nums text-clay-primary">
+                      {Math.round(percent)}%
+                    </span>
+                  </div>
+                  <AuraMeter
+                    value={Math.max(3, Math.min(100, percent))}
+                    label="Progres pembuatan catatan"
+                    showControls
                   />
-                </div>
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="text-xs font-bold text-clay-muted">
-                    {message}
-                  </span>
-                  <span className="text-xs font-extrabold text-clay-primary">
-                    {Math.round(percent)}%
-                  </span>
                 </div>
 
                 {/* Daftar langkah nyata dari event SSE (real-time, tanpa mock) */}

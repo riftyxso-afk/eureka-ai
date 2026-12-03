@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { Check, Circle, ChevronDown } from "lucide-react";
+import AuraMeter from "@/components/ui/AuraMeter";
 import type { usePromptNoteJob } from "./usePromptNoteJob";
 import styles from "./PromptNoteProgress.module.css";
 
@@ -15,13 +16,26 @@ export default function PromptNoteProgress({ generation }: { generation: ReturnT
   return <section className={styles.panel} aria-label="Progres pembuatan catatan">
     <header className={styles.header}>
       <img src="/icons/momo-192.png" alt="" width={36} height={36} />
-      <div><h2>{failed ? "Catatan belum berhasil dibuat" : running ? "Momo menyusun catatan" : "Catatan siap dibaca"}</h2>
-        <p className={styles.topic} title={topic}>{topic}</p></div>
+      <div>
+        <h2>{failed ? "Catatan belum berhasil dibuat" : running ? "Momo menyusun catatan" : "Catatan siap dibaca"}</h2>
+        <p className={styles.topic} title={topic}>{topic}</p>
+      </div>
     </header>
-    {failed ? <p role="alert" className={styles.error}>{job.error || "Coba buat catatan lagi."}</p> : <div className={styles.status}>
-      <div className={styles.line}><span role="status">{job.message}</span>{job.jobId && <strong aria-hidden="true">{percent}%</strong>}</div>
-      <progress max={100} value={job.jobId ? percent : undefined} aria-label="Progres pembuatan catatan" />
-    </div>}
+    {failed ? (
+      <p role="alert" className={styles.error}>{job.error || "Coba buat catatan lagi."}</p>
+    ) : (
+      <div className={styles.status}>
+        <div className={styles.line}>
+          <span role="status">{job.message}</span>
+          {job.jobId && <strong aria-hidden="true">{percent}%</strong>}
+        </div>
+        <AuraMeter
+          value={job.jobId ? percent : 6}
+          label="Progres pembuatan catatan"
+          showControls
+        />
+      </div>
+    )}
     {steps.length > 0 && <details className={styles.details}>
       <summary><ChevronDown size={15} aria-hidden="true" />Rincian proses</summary>
       <ol>{steps.map(step => <li key={step.id} className={step.isSubStep ? styles.chapter : undefined}>

@@ -141,7 +141,12 @@ export default function DashboardV2() {
     return () => window.clearInterval(timer);
   }, [workspace, draft, openingChat, generation.busy]);
   useEffect(() => {
-    if (generation.job?.status === "done" && generation.job.noteId) router.push(`/dashboard-v2/note/${encodeURIComponent(generation.job.noteId)}`);
+    if (generation.job?.status !== "done" || !generation.job.noteId) return;
+    const noteId = generation.job.noteId;
+    const timer = window.setTimeout(() => {
+      router.push(`/dashboard-v2/note/${encodeURIComponent(noteId)}`);
+    }, 1100);
+    return () => window.clearTimeout(timer);
   }, [generation.job?.status, generation.job?.noteId, router]);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
