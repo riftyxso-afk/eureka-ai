@@ -1,7 +1,7 @@
 "use client";
 
 import "./study-production.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUp,
@@ -10,6 +10,7 @@ import {
   CornerDownRight,
   FileText,
   Film,
+  Globe,
   Headphones,
   Image as ImageIcon,
   Layers,
@@ -43,6 +44,8 @@ import {
   type StudyAttachment,
   type StudyFocusMode,
 } from "@/lib/assistant/prepareStudyAttachment";
+import type { StudySource } from "@/lib/study-sources-types";
+import { apiFetch } from "@/lib/apiClient";
 import { getUserId } from "@/lib/identity";
 import { usePremium } from "@/lib/usePremium";
 import { ProLockedCard } from "@/components/ProGate";
@@ -66,13 +69,13 @@ const STARTER_CARDS = [
 ] as const;
 
 const STUDIO_TILES = [
-  { id: "audio", label: "Audio Overview", icon: Headphones, tone: "indigo", prompt: "Jelaskan secara santai seperti podcast tentang ", focus: "understand" as StudyFocusMode },
+  { id: "audio", label: "Audio", icon: Headphones, tone: "indigo", prompt: "Jelaskan secara santai seperti podcast tentang ", focus: "understand" as StudyFocusMode },
   { id: "slides", label: "Slide Deck", icon: Presentation, tone: "rose", prompt: "Buatkan Slide Deck presentasi terstruktur (8–10 slide) tentang ", focus: "understand" as StudyFocusMode },
-  { id: "video", label: "Video Overview", icon: Video, tone: "emerald", prompt: "Carikan video pembelajaran terbaik dan ringkas poin utamanya tentang ", focus: "research" as StudyFocusMode },
+  { id: "video", label: "Video", icon: Video, tone: "emerald", prompt: "Carikan video pembelajaran terbaik dan ringkas poin utamanya tentang ", focus: "research" as StudyFocusMode },
   { id: "mindmap", label: "Mind Map", icon: Network, tone: "violet", prompt: "Buatkan mind map interaktif tentang ", focus: "understand" as StudyFocusMode },
-  { id: "report", label: "Laporan PDF", icon: FileText, tone: "pink", badge: "Baru", prompt: "Buatkan laporan belajar lengkap format PDF tentang ", focus: "research" as StudyFocusMode },
+  { id: "report", label: "Laporan PDF", icon: FileText, tone: "pink", prompt: "Buatkan laporan belajar lengkap format PDF tentang ", focus: "research" as StudyFocusMode },
   { id: "flashcards", label: "Flashcards", icon: Layers, tone: "amber", prompt: "Buatkan 10 kartu hafalan (Flashcards) tentang ", focus: "exam" as StudyFocusMode },
-  { id: "quiz", label: "Kuis Latihan", icon: ListChecks, tone: "sky", prompt: "Buat 5 soal pilihan ganda dan 1 soal esai tentang ", focus: "exam" as StudyFocusMode },
+  { id: "quiz", label: "Kuis", icon: ListChecks, tone: "sky", prompt: "Buat 5 soal pilihan ganda dan 1 soal esai tentang ", focus: "exam" as StudyFocusMode },
   { id: "infographic", label: "Infografis", icon: BarChart3, tone: "gold", prompt: "Buatkan infografis ringkasan terstruktur tentang ", focus: "understand" as StudyFocusMode },
 ] as const;
 
@@ -80,6 +83,14 @@ const focusLength = 25 * 60;
 
 function focusKey() {
   return "eureka:study-focus:" + getUserId();
+}
+
+function safeHost(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
 }
 
 export default function StudyMode({ active }: { active: boolean }) {
@@ -90,9 +101,17 @@ export default function StudyMode({ active }: { active: boolean }) {
   const [fileAccept, setFileAccept] = useState(STUDY_ACCEPT_ALL);
   const [goal, setGoal] = useState("");
   const [studyFocus, setStudyFocus] = useState<StudyFocusMode>("understand");
+
+  // Riset sumber langsung di panel kiri (tidak mengirim prompt ke chat!)
   const [researchQuery, setResearchQuery] = useState("");
   const [researchKind, setResearchKind] = useState<"web" | "video" | "paper">("web");
   const [researchDepth, setResearchDepth] = useState<"fast" | "deep">("fast");
+  const [researching, setResearching] = useState(false);
+  const [researchError, setResearchError] = useState("");
+  const [foundSources, setFoundSources] = useState<StudySource[]>([]);
+  const [uncheckedUrls, setUncheckedUrls] = useState<Set<string>>(() => new Set());
+  const [lastSearchedTopic, setLastSearchedTopic] = useState("");
+
   const [attachment, setAttachment] = useState<StudyAttachment | null>(null);
   const [preparingFile, setPreparingFile] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -126,7 +145,7 @@ export default function StudyMode({ active }: { active: boolean }) {
       setSeconds(remaining);
       if (!remaining) {
         setEnd(null);
-        try { localStorage.removeItem(focusKey()); } catch { /* Timer remains available in this tab. */ }
+        try { localStorage.removeItem(focusKey()); } catch { /* optional */ }
       }
     };
     tick();
@@ -166,6 +185,66 @@ export default function StudyMode({ active }: { active: boolean }) {
     }
   }
 
+  const selectedWebSources = useMemo(
+    () => foundSources.filter((s) => !uncheckedUrls.has(s.url)),
+    [foundSources, uncheckedUrls]
+  );
+
+  const allChecked =
+    foundSources.length > 0 && foundSources.every((s) => !uncheckedUrls.has(s.url));
+
+  function toggleAllSources() {
+    if (allChecked) setUncheckedUrls(new Set(foundSources.map((s) => s.url)));
+    else setUncheckedUrls(new Set());
+  }
+
+  function toggleSource(url: string) {
+    setUncheckedUrls((prev) => {
+      const next = new Set(prev);
+      if (next.has(url)) next.delete(url);
+      else next.add(url);
+      return next;
+    });
+  }
+
+  /** Cari sumber web / YouTube / paper langsung ke panel Sumber (BUKAN kirim prompt chat). */
+  async function submitFastResearch(event: React.FormEvent) {
+    event.preventDefault();
+    const q = researchQuery.trim();
+    if (q.length < 2 || researching) return;
+    setResearching(true);
+    setResearchError("");
+    try {
+      const res = await apiFetch("/api/study-sources", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "research",
+          query: q,
+          kind: researchKind,
+          depth: researchDepth,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "Pencarian web belum berhasil. Coba lagi.");
+      const items: StudySource[] = Array.isArray(data?.sources) ? data.sources : [];
+      if (!items.length) {
+        setResearchError(`Tidak menemukan hasil untuk "${q}". Coba kata kunci lain.`);
+        return;
+      }
+      setLastSearchedTopic(q);
+      setFoundSources((prev) => {
+        const merged = new Map<string, StudySource>();
+        for (const s of [...items, ...prev]) merged.set(s.url.split("#")[0].toLowerCase(), s);
+        return [...merged.values()].slice(0, 16);
+      });
+    } catch (cause) {
+      setResearchError(cause instanceof Error ? cause.message : "Pencarian sumber gagal.");
+    } finally {
+      setResearching(false);
+    }
+  }
+
   async function launchNotebook(
     customPrompt?: string,
     overrideFocus?: StudyFocusMode
@@ -173,7 +252,12 @@ export default function StudyMode({ active }: { active: boolean }) {
     const typed = (customPrompt ?? goal).trim();
     const focus = overrideFocus ?? studyFocus;
     const prompt =
-      typed || (attachment ? defaultStudyPromptForAttachment(attachment, focus) : "");
+      typed ||
+      (attachment
+        ? defaultStudyPromptForAttachment(attachment, focus)
+        : selectedWebSources.length > 0
+          ? `Rangkum dan jelaskan inti materi tentang "${lastSearchedTopic || "sumber terpilih"}" secara menyeluruh berdasarkan sumber yang dipilih.`
+          : "");
     if (!prompt || openingRef.current || preparingFile) return;
     openingRef.current = true;
     setOpening(true);
@@ -183,7 +267,11 @@ export default function StudyMode({ active }: { active: boolean }) {
         studyGoalPrompt(prompt, days),
         noteId || undefined,
         undefined,
-        { attachment, studyFocus: focus }
+        {
+          attachment,
+          studyFocus: focus,
+          sources: selectedWebSources,
+        }
       );
       router.push(path);
     } catch (cause) {
@@ -193,24 +281,12 @@ export default function StudyMode({ active }: { active: boolean }) {
     }
   }
 
-  function submitFastResearch(event: React.FormEvent) {
-    event.preventDefault();
-    const q = researchQuery.trim();
-    if (q.length < 2 || opening) return;
-    const kindHint =
-      researchKind === "video"
-        ? `Carikan video YouTube dan jelaskan secara mendalam tentang ${q}`
-        : researchKind === "paper"
-          ? `Cari paper ilmiah dan jelaskan tinjauan literatur tentang ${q}`
-          : researchDepth === "deep"
-            ? `Lakukan riset mendalam dari sumber web terpercaya dan rangkum secara menyeluruh tentang ${q}`
-            : `Carikan sumber web terpercaya dan buat ringkasan menyeluruh tentang ${q}`;
-    void launchNotebook(kindHint, "research");
-  }
-
-  const canSubmit = (goal.trim().length > 0 || Boolean(attachment)) && !opening && !preparingFile;
+  const canSubmit =
+    (goal.trim().length > 0 || Boolean(attachment) || selectedWebSources.length > 0) &&
+    !opening &&
+    !preparingFile;
   const selectedNote = notes.find((n) => n.id === noteId);
-  const sourceCount = (attachment ? 1 : 0) + (noteId ? 1 : 0);
+  const sourceCount = selectedWebSources.length + (attachment ? 1 : 0) + (noteId ? 1 : 0);
 
   return (
     <section hidden={!active} className="dv2-study-mode" aria-labelledby="dv2-study-title">
@@ -223,7 +299,7 @@ export default function StudyMode({ active }: { active: boolean }) {
         </div>
       ) : (
         <div className="dv2-nb-grid">
-          {/* LEFT PANEL: Sumber & Fast Research (persis referensi NotebookLM) */}
+          {/* LEFT PANEL: Sumber & Pencarian Web Nyata */}
           <aside className="dv2-nb-card dv2-nb-left" aria-label="Sumber notebook">
             <div className="dv2-nb-card-head">
               <strong>Sumber</strong>
@@ -234,7 +310,11 @@ export default function StudyMode({ active }: { active: boolean }) {
                 title={end === null ? "Mulai timer fokus 25 menit" : "Hentikan timer fokus"}
               >
                 <Timer size={14} aria-hidden="true" />
-                <span>{end === null ? "Fokus 25m" : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}</span>
+                <span>
+                  {end === null
+                    ? "Fokus 25m"
+                    : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}
+                </span>
               </button>
             </div>
 
@@ -257,21 +337,24 @@ export default function StudyMode({ active }: { active: boolean }) {
               </button>
             </div>
 
-            <form className="dv2-nb-research" onSubmit={submitFastResearch}>
+            <form className="dv2-nb-research" onSubmit={(e) => void submitFastResearch(e)}>
               <input
                 type="text"
                 value={researchQuery}
-                disabled={opening}
+                disabled={researching}
                 maxLength={200}
-                onChange={(e) => setResearchQuery(e.target.value)}
-                placeholder="Cari topik riset (mis. mahabarata)…"
-                aria-label="Cari sumber riset"
+                onChange={(e) => {
+                  setResearchQuery(e.target.value);
+                  if (researchError) setResearchError("");
+                }}
+                placeholder="Cari sumber web / YouTube…"
+                aria-label="Cari sumber web"
               />
               <div className="dv2-nb-research-bar">
                 <select
                   aria-label="Jenis sumber"
                   value={researchKind}
-                  disabled={opening}
+                  disabled={researching}
                   onChange={(e) => setResearchKind(e.target.value as "web" | "video" | "paper")}
                 >
                   <option value="web">Web</option>
@@ -281,7 +364,7 @@ export default function StudyMode({ active }: { active: boolean }) {
                 <select
                   aria-label="Kedalaman riset"
                   value={researchDepth}
-                  disabled={opening}
+                  disabled={researching}
                   onChange={(e) => setResearchDepth(e.target.value as "fast" | "deep")}
                 >
                   <option value="fast">Riset Cepat</option>
@@ -290,13 +373,24 @@ export default function StudyMode({ active }: { active: boolean }) {
                 <button
                   type="submit"
                   className="dv2-nb-research-go"
-                  disabled={opening || researchQuery.trim().length < 2}
-                  aria-label="Mulai riset sumber"
+                  disabled={researching || researchQuery.trim().length < 2}
+                  aria-label="Cari sumber di web"
+                  title="Cari sumber di web"
                 >
-                  <ArrowRight size={14} aria-hidden="true" />
+                  {researching ? (
+                    <span className="dv2-nb-spin" aria-hidden="true" />
+                  ) : (
+                    <ArrowRight size={14} aria-hidden="true" />
+                  )}
                 </button>
               </div>
             </form>
+
+            {researchError && (
+              <p className="dv2-nb-research-err" role="alert">
+                {researchError}
+              </p>
+            )}
 
             {notesOpen && (
               <div className="dv2-nb-note-picker">
@@ -312,38 +406,62 @@ export default function StudyMode({ active }: { active: boolean }) {
                   >
                     <option value="">{loading ? "Memuat catatan…" : "Tanpa catatan"}</option>
                     {notes.map((n) => (
-                      <option key={n.id} value={n.id}>{n.title}</option>
+                      <option key={n.id} value={n.id}>
+                        {n.title}
+                      </option>
                     ))}
                   </select>
                 </label>
                 {noteError && (
                   <p role="alert">
                     {noteError}{" "}
-                    <button type="button" onClick={refresh}>Muat ulang</button>
+                    <button type="button" onClick={refresh}>
+                      Muat ulang
+                    </button>
                   </p>
                 )}
               </div>
             )}
 
-            {/* Daftar sumber terpasang atau dropzone */}
+            {foundSources.length > 0 && (
+              <div className="dv2-nb-select-all">
+                <span>
+                  {selectedWebSources.length}/{foundSources.length} sumber
+                </span>
+                <label>
+                  <span>Pilih semua</span>
+                  <input type="checkbox" checked={allChecked} onChange={toggleAllSources} />
+                </label>
+              </div>
+            )}
+
+            {/* Daftar sumber hasil riset web + lampiran atau dropzone */}
             <div
-              className="dv2-nb-dropzone"
+              className={`dv2-nb-source-area${foundSources.length || attachment || selectedNote || researching ? " has-items" : ""}`}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
                 void handleFileSelect(e.dataTransfer.files);
               }}
             >
-              {attachment || selectedNote ? (
+              {researching && (
+                <div className="dv2-nb-skel-list" role="status" aria-label="Mencari sumber web">
+                  {[0, 1, 2, 3].map((k) => (
+                    <div key={k} className="dv2-nb-skel-row" />
+                  ))}
+                </div>
+              )}
+
+              {attachment || selectedNote || foundSources.length > 0 ? (
                 <div className="dv2-nb-attached-list">
                   {attachment && (
                     <div className="dv2-nb-attached-item">
                       {attachment.kind === "image" ? (
                         <img src={attachment.dataUrl} alt="" className="dv2-nb-thumb" />
                       ) : attachment.kind === "video" || attachment.kind === "audio" ? (
-                        <Film size={16} aria-hidden="true" />
+                        <span className="dv2-nb-ico"><Film size={15} aria-hidden="true" /></span>
                       ) : (
-                        <DocumentLogo name={attachment.filename} />
+                        <span className="dv2-nb-ico"><DocumentLogo name={attachment.filename} /></span>
                       )}
                       <div>
                         <strong title={attachment.filename}>{attachment.filename}</strong>
@@ -356,7 +474,7 @@ export default function StudyMode({ active }: { active: boolean }) {
                   )}
                   {selectedNote && (
                     <div className="dv2-nb-attached-item">
-                      <BookOpen size={16} aria-hidden="true" />
+                      <span className="dv2-nb-ico"><BookOpen size={15} aria-hidden="true" /></span>
                       <div>
                         <strong title={selectedNote.title}>{selectedNote.title}</strong>
                         <small>Catatan tersimpan</small>
@@ -366,50 +484,140 @@ export default function StudyMode({ active }: { active: boolean }) {
                       </button>
                     </div>
                   )}
+                  {foundSources.map((s) => {
+                    const host = safeHost(s.url);
+                    const checked = !uncheckedUrls.has(s.url);
+                    return (
+                      <div key={s.url} className="dv2-nb-attached-item">
+                        <span className="dv2-nb-ico">
+                          {host ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=32`}
+                              alt=""
+                              width={16}
+                              height={16}
+                              loading="lazy"
+                            />
+                          ) : (
+                            <Globe size={14} aria-hidden="true" />
+                          )}
+                        </span>
+                        <a href={s.url} target="_blank" rel="noopener noreferrer">
+                          <strong title={s.title}>{s.title}</strong>
+                          <small>{s.byline || host}</small>
+                        </a>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          aria-label={`Pilih sumber ${s.title}`}
+                          onChange={() => toggleSource(s.url)}
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
-              ) : (
-                <>
-                  <Upload size={20} aria-hidden="true" />
+              ) : !researching ? (
+                <div className="dv2-nb-dropzone">
+                  <Upload size={19} aria-hidden="true" />
                   <strong>Sumber tersimpan muncul di sini</strong>
                   <p>
-                    Tambahkan PDF, foto soal, video pendek, atau tautan web.{" "}
+                    Cari topik di atas atau unggah PDF, foto soal, dan video.{" "}
                     <button type="button" onClick={() => triggerPick(STUDY_ACCEPT_ALL)}>
                       Pilih file
                     </button>
                   </p>
-                </>
-              )}
+                </div>
+              ) : null}
             </div>
           </aside>
 
-          {/* CENTER PANEL: Welcome + 3 Starter Cards + Bottom Pill Prompt Bar */}
+          {/* CENTER PANEL: Welcome / Sumber Siap + Bottom Pill Prompt Bar */}
           <div className="dv2-nb-center">
             <div className="dv2-nb-welcome">
-              <span className="dv2-nb-wave" aria-hidden="true">👋</span>
-              <h1 id="dv2-study-title">Mulai notebook belajarmu…</h1>
-              <p>
-                Ruang fokus untuk memahami konsep secara mendalam, meriset sumber terpercaya, dan menyusun Mind Map, Slide, maupun Kuis.
-              </p>
+              {selectedWebSources.length > 0 ? (
+                <>
+                  <span className="dv2-nb-ready-badge">
+                    <Sparkles size={13} aria-hidden="true" />
+                    {selectedWebSources.length} sumber web siap dipakai
+                  </span>
+                  <h1 id="dv2-study-title">
+                    {lastSearchedTopic ? `Siap belajar tentang ${lastSearchedTopic}` : "Sumber siap dipelajari"}
+                  </h1>
+                  <p>
+                    Tanyakan apa saja di bawah berdasarkan sumber terpilih di sebelah kiri, atau langsung buat Ringkasan, Mind Map, dan Kuis.
+                  </p>
+                  <div className="dv2-nb-starters">
+                    <button
+                      type="button"
+                      disabled={opening}
+                      onClick={() =>
+                        void launchNotebook(
+                          `Ringkas dan jelaskan inti materi tentang "${lastSearchedTopic || "sumber ini"}" secara terstruktur berdasarkan sumber terpilih.`,
+                          "research"
+                        )
+                      }
+                    >
+                      <span>Ringkas semua sumber terpilih</span>
+                      <CornerDownRight size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={opening}
+                      onClick={() =>
+                        void launchNotebook(
+                          `Buatkan mind map interaktif tentang "${lastSearchedTopic || "sumber ini"}" berdasarkan sumber terpilih.`,
+                          "understand"
+                        )
+                      }
+                    >
+                      <span>Buat Mind Map dari sumber</span>
+                      <CornerDownRight size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={opening}
+                      onClick={() =>
+                        void launchNotebook(
+                          `Buat 5 soal pilihan ganda dan 1 esai tentang "${lastSearchedTopic || "sumber ini"}" dari sumber terpilih.`,
+                          "exam"
+                        )
+                      }
+                    >
+                      <span>Buat Kuis dari sumber</span>
+                      <CornerDownRight size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className="dv2-nb-wave" aria-hidden="true">👋</span>
+                  <h1 id="dv2-study-title">Mulai notebook belajarmu…</h1>
+                  <p>
+                    Ruang fokus untuk memahami konsep secara mendalam, meriset sumber terpercaya, dan menyusun Mind Map, Slide, maupun Kuis.
+                  </p>
 
-              <p className="dv2-nb-starter-label">Ingin notebook ini membantu apa hari ini?</p>
-              <div className="dv2-nb-starters">
-                {STARTER_CARDS.map((card) => (
-                  <button
-                    key={card.title}
-                    type="button"
-                    disabled={opening}
-                    onClick={() => {
-                      setGoal(card.prompt);
-                      setStudyFocus(card.focus);
-                      setError("");
-                      input.current?.focus();
-                    }}
-                  >
-                    <span>{card.title}</span>
-                    <CornerDownRight size={14} aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
+                  <p className="dv2-nb-starter-label">Ingin notebook ini membantu apa hari ini?</p>
+                  <div className="dv2-nb-starters">
+                    {STARTER_CARDS.map((card) => (
+                      <button
+                        key={card.title}
+                        type="button"
+                        disabled={opening}
+                        onClick={() => {
+                          setGoal(card.prompt);
+                          setStudyFocus(card.focus);
+                          setError("");
+                          input.current?.focus();
+                        }}
+                      >
+                        <span>{card.title}</span>
+                        <CornerDownRight size={14} aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
 
               {error && (
                 <p role="alert" className="dv2-error">
@@ -487,7 +695,9 @@ export default function StudyMode({ active }: { active: boolean }) {
                       ? "Menyiapkan lampiran…"
                       : attachment
                         ? "Tanyakan sesuatu tentang lampiran ini…"
-                        : "Tanyakan sesuatu atau minta buat materi…"
+                        : selectedWebSources.length > 0
+                          ? `Tanyakan tentang ${lastSearchedTopic || "sumber terpilih"}…`
+                          : "Tanyakan sesuatu atau minta buat materi…"
                   }
                 />
 
@@ -508,7 +718,7 @@ export default function StudyMode({ active }: { active: boolean }) {
             </form>
           </div>
 
-          {/* RIGHT PANEL: Studio 2×4 Grid (persis referensi NotebookLM) */}
+          {/* RIGHT PANEL: Studio 2×4 Grid (borderless soft tonal cards) */}
           <aside className="dv2-nb-card dv2-nb-right" aria-label="Studio Belajar">
             <div className="dv2-nb-card-head">
               <strong>Studio</strong>
@@ -522,6 +732,10 @@ export default function StudyMode({ active }: { active: boolean }) {
                   className={`dv2-nb-tile is-${tile.tone}`}
                   disabled={opening}
                   onClick={() => {
+                    if (selectedWebSources.length > 0 && lastSearchedTopic) {
+                      void launchNotebook(`${tile.prompt}${lastSearchedTopic}`, tile.focus);
+                      return;
+                    }
                     setGoal(tile.prompt);
                     setStudyFocus(tile.focus);
                     setError("");
@@ -530,9 +744,6 @@ export default function StudyMode({ active }: { active: boolean }) {
                 >
                   <tile.icon size={15} aria-hidden="true" />
                   <span>{tile.label}</span>
-                  {"badge" in tile && tile.badge && (
-                    <em className="dv2-nb-tile-badge">{tile.badge}</em>
-                  )}
                 </button>
               ))}
             </div>
@@ -541,7 +752,7 @@ export default function StudyMode({ active }: { active: boolean }) {
               <Sparkles size={18} aria-hidden="true" />
               <strong>Hasil Studio tersimpan di sini</strong>
               <p>
-                Setelah menambahkan sumber atau topik, klik untuk membuat Audio Overview, Mind Map, Slide Deck, Kuis, dan lainnya.
+                Setelah mencari sumber atau menulis topik, klik alat di atas untuk membuat Audio, Mind Map, Slide Deck, Kuis, dan lainnya.
               </p>
             </div>
           </aside>

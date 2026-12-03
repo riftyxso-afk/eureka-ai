@@ -446,10 +446,21 @@ export default function StudyConversation({
   useEffect(() => {
     if (!loaded || !pending || autoStarted.current) return;
     autoStarted.current = true;
+    const carriedSources = pending.sources ?? [];
+    if (carriedSources.length) {
+      setManualSources(carriedSources);
+    }
+    const carriedDigest = carriedSources.length
+      ? carriedSources
+          .slice(0, 10)
+          .map((s, i) => `[${i + 1}] ${s.title} (${s.url})\n${s.excerpt}`)
+          .join("\n\n")
+          .slice(0, 24000)
+      : undefined;
     void send(
       pending.prompt,
       pending.noteId,
-      undefined,
+      carriedDigest,
       undefined,
       undefined,
       pending.connector,
@@ -601,24 +612,7 @@ export default function StudyConversation({
         for (const s of [...found, ...prev]) map.set(s.url.split("#")[0].toLowerCase(), s);
         return [...map.values()].slice(0, 18);
       });
-      toast.success(`${found.length} sumber ditambahkan ke notebook`);
-      // Jika percakapan masih kosong, langsung susun ringkasan awal berbasis sumber seperti NotebookLM
-      if (!turns.length && !agent.busy) {
-        const digest = found
-          .map((s, i) => `[${i + 1}] ${s.title} (${s.byline})\n${s.excerpt}`)
-          .join("\n\n")
-          .slice(0, 24000);
-        void send(
-          `Berdasarkan sumber-sumber yang baru ditemukan tentang "${q}", buat ringkasan menyeluruh yang terstruktur dan akurat beserta poin kuncinya.`,
-          noteId,
-          digest,
-          undefined,
-          undefined,
-          undefined,
-          null,
-          "research"
-        );
-      }
+      toast.success(`${found.length} sumber ditambahkan ke panel Sumber`);
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : "Riset sumber gagal.");
     } finally {
@@ -808,13 +802,13 @@ export default function StudyConversation({
   }
 
   const studioTiles = [
-    { id: "audio", label: "Audio Overview", icon: Headphones, tone: "indigo" },
+    { id: "audio", label: "Audio", icon: Headphones, tone: "indigo" },
     { id: "slides", label: "Slide Deck", icon: Presentation, tone: "rose" },
-    { id: "video", label: "Video Overview", icon: Video, tone: "emerald" },
+    { id: "video", label: "Video", icon: Video, tone: "emerald" },
     { id: "mindmap", label: "Mind Map", icon: Network, tone: "violet" },
-    { id: "report", label: "Laporan PDF", icon: FileText, tone: "pink", badge: "Baru" },
+    { id: "report", label: "Laporan PDF", icon: FileText, tone: "pink" },
     { id: "flashcards", label: "Flashcards", icon: Layers, tone: "amber" },
-    { id: "quiz", label: "Kuis Latihan", icon: ListChecks, tone: "sky" },
+    { id: "quiz", label: "Kuis", icon: ListChecks, tone: "sky" },
     { id: "infographic", label: "Infografis", icon: BarChart3, tone: "gold" },
   ] as const;
 
@@ -1704,9 +1698,6 @@ export default function StudyConversation({
                   >
                     <tile.icon size={16} aria-hidden="true" />
                     <span>{tile.label}</span>
-                    {"badge" in tile && tile.badge && (
-                      <em className="study-nb-tile-badge">{tile.badge}</em>
-                    )}
                   </button>
                 ))}
               </div>
