@@ -71,8 +71,7 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false, initial
   const name = provider === "lala" ? "Lala" : "Momo";
   const showLalaInTranscript = provider === "lala" && (chat || showLiveBoard)
     && captions && !videoCall && (!showLiveBoard || boardTranscript || workspaceVisible);
-  let lastAnswerIndex = turns.length - 1;
-  while (lastAnswerIndex >= 0 && !turns[lastAnswerIndex].answer) lastAnswerIndex--;
+  const displayedTurns = showCurrent ? [...turns, { question: transcript, answer: reply }] : turns;
   const status = phase === "idle" ? `Bicara dengan ${name}`
     : phase === "listening" ? (muted ? "Mikrofon dimatikan" : `${name} mendengarkan`)
     : phase === "thinking" ? `${name} sedang berpikir`
@@ -308,18 +307,13 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false, initial
       } : undefined}
       data-workspace={workspaceVisible}>
       {studyVideo && <StudyClipPlayer video={studyVideo} quiet />}
-      {(chat || showLiveBoard) && captions && !videoCall && <>
-        {turns.map((turn, index) => <div className="momo-call-turn" key={index}>
+      {(chat || showLiveBoard) && captions && !videoCall && displayedTurns.map((turn, index) =>
+        <div className="momo-call-turn" key={index}>
           {turn.question && <p className="momo-call-user" aria-label="Kamu">{turn.question}</p>}
           {turn.answer && <CallResponse name={name} text={turn.answer}
-            speakerLevel={phase === "speaking" && !showCurrent && index === lastAnswerIndex && showLalaInTranscript ? speakerLevel : undefined} />}
-        </div>)}
-        {showCurrent && <div className="momo-call-turn">
-          {transcript && <p className="momo-call-user" aria-label="Kamu">{transcript}</p>}
-          {reply && <CallResponse name={name} text={reply}
-            speakerLevel={phase === "speaking" && showLalaInTranscript ? speakerLevel : undefined} />}
-        </div>}
-      </>}
+            speakerLevel={phase === "speaking" && index === displayedTurns.length - 1 && showLalaInTranscript ? speakerLevel : undefined} />}
+        </div>
+      )}
       {deleteTitle && <div className="momo-call-confirm" role="group" aria-label="Konfirmasi hapus catatan">
         <p>Hapus catatan <strong>{deleteTitle}</strong>?</p>
         <div>
