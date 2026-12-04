@@ -146,6 +146,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
   const [lastSourceText, setLastSourceText] = useState<string | undefined>();
   const [lastActivity, setLastActivity] = useState<StudyActivity | undefined>();
   const [lastArtifactId, setLastArtifactId] = useState<string | undefined>();
+  const lastPracticeAttachment = useRef<StudyAttachment | null>(null);
   const [noteId, setNoteId] = useState<string | undefined>();
   const [researchOpen, setResearchOpen] = useState(false);
 
@@ -249,6 +250,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
     setLastSourceText(sourceText);
     setLastActivity(activity);
     setLastArtifactId(artifactId);
+    lastPracticeAttachment.current = practiceCommand ? activeAttachment : null;
     setPending(null);
     setAttachment(null);
     clearStudyPending();
@@ -439,7 +441,8 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
         {!agent.busy && agent.browserActivity.length > 0 && turns.at(-1)?.id !== liveTurnId && <StudyBrowserPanel activities={agent.browserActivity} busy={false} />}
         {(agent.error || error) && <div className="study-chat-error" role="alert"><p>{error || agent.error}</p>
           {error && !loaded && <button type="button" onClick={() => { setError(""); setLoadAttempt(n => n + 1); }}>Muat ulang percakapan</button>}
-          {lastPrompt && !agent.busy && <button type="button" onClick={() => void send(lastPrompt, lastNote, lastSourceText, lastActivity, lastArtifactId)}>Coba lagi</button>}
+          {lastPrompt && !agent.busy && <button type="button" onClick={() => void send(lastPrompt, lastNote, lastSourceText, lastActivity, lastArtifactId, undefined,
+              parseStudyPracticeCommand(lastPrompt) ? lastPracticeAttachment.current : undefined)}>Coba lagi</button>}
         </div>}
 
       <ImageGenerationOverlay showPrompt={false} open={Boolean(imagePrompt)} prompt={imagePrompt ?? ""} history={turns.map(turn => ({ role: turn.role, content: turn.content }))} onClose={() => setImagePrompt(null)} />
