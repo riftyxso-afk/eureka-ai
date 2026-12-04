@@ -10,6 +10,7 @@ import { useMomoCall, type CallProvider } from "./useMomoCall";
 import "./momo-call.css";
 import "./call-teaching-board.css";
 import VoiceAssistantCard from "./VoiceAssistantCard";
+import LalaAvatar from "./LalaAvatar";
 import LalaCallVideo from "./LalaCallVideo";
 import AiLiveCanvas from "@/components/canvas/AiLiveCanvas";
 import type { LiveBoardScene } from "@/lib/canvas/liveBoardSchema";
@@ -39,7 +40,7 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false, initial
   }
 
   const { phase, muted, error, transcript, reply, backup, level, start, stop, toggleMute,
-    workspaceLinks, workspaceLoading, deleteTitle, confirmWorkspaceDelete, turns, showCurrent, sendText, sendVideoFrame, studyVideo } = useMomoCall(dismiss);
+    workspaceLinks, workspaceLoading, deleteTitle, confirmWorkspaceDelete, turns, showCurrent, sendText, sendVideoFrame, studyVideo, speakerLevel } = useMomoCall(dismiss);
   const waiting = phase === "permission" || phase === "connecting";
   const dialog = useRef<HTMLDialogElement>(null);
   const thread = useRef<HTMLDivElement>(null);
@@ -68,6 +69,10 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false, initial
   const selectedBoardIndex = selectedBoard ? boardPages.indexOf(selectedBoard) : -1;
   const workspaceVisible = Boolean(deleteTitle || workspaceLoading || workspaceLinks.length || error);
   const name = provider === "lala" ? "Lala" : "Momo";
+  const showLalaInTranscript = provider === "lala" && (chat || showLiveBoard)
+    && captions && !videoCall && (!showLiveBoard || boardTranscript || workspaceVisible);
+  let lastAnswerIndex = turns.length - 1;
+  while (lastAnswerIndex >= 0 && !turns[lastAnswerIndex].answer) lastAnswerIndex--;
   const status = phase === "idle" ? `Bicara dengan ${name}`
     : phase === "listening" ? (muted ? "Mikrofon dimatikan" : `${name} mendengarkan`)
     : phase === "thinking" ? `${name} sedang berpikir`
@@ -261,7 +266,7 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false, initial
     </header>
     {videoCall ? <LalaCallVideo status={status} caption={captions ? reply : ""} phase={phase}
       level={level} sendFrame={sendVideoFrame} /> : <VoiceAssistantCard name={name} phase={phase} status={status} muted={muted} waiting={waiting}
-      captions={captions} transcript={transcript} reply={reply} level={level} onMic={micAction} compact={chat || showLiveBoard} />}
+      captions={captions} transcript={transcript} reply={reply} level={level} speakerLevel={speakerLevel} onMic={micAction} compact={chat || showLiveBoard} hideIdentity={showLalaInTranscript} />}
     {showLiveBoard && <section className="call-teaching-board" aria-label="Papan belajar realtime">
       <div className="call-teaching-toolbar">
         <strong>Papan belajar</strong>
@@ -306,11 +311,13 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false, initial
       {(chat || showLiveBoard) && captions && !videoCall && <>
         {turns.map((turn, index) => <div className="momo-call-turn" key={index}>
           {turn.question && <p className="momo-call-user" aria-label="Kamu">{turn.question}</p>}
-          {turn.answer && <p className="momo-call-response" aria-label={name}>{turn.answer}</p>}
+          {turn.answer && <CallResponse name={name} text={turn.answer}
+            speakerLevel={phase === "speaking" && !showCurrent && index === lastAnswerIndex && showLalaInTranscript ? speakerLevel : undefined} />}
         </div>)}
         {showCurrent && <div className="momo-call-turn">
           {transcript && <p className="momo-call-user" aria-label="Kamu">{transcript}</p>}
-          {reply && <p className="momo-call-response" aria-label={name}>{reply}</p>}
+          {reply && <CallResponse name={name} text={reply}
+            speakerLevel={phase === "speaking" && showLalaInTranscript ? speakerLevel : undefined} />}
         </div>}
       </>}
       {deleteTitle && <div className="momo-call-confirm" role="group" aria-label="Konfirmasi hapus catatan">
@@ -368,6 +375,15 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false, initial
       </button>
     </form>
   </dialog>;
+}
+
+function CallResponse({ name, text, speakerLevel }: { name: string; text: string; speakerLevel?: () => number }) {
+  if (name !== "Lala") return <p className="momo-call-response" aria-label={name}>{text}</p>;
+
+  return <div className="momo-call-response is-lala">
+    <LalaAvatar speakerLevel={speakerLevel} />
+    <p aria-label="Lala">{text}</p>
+  </div>;
 }
 
 export default function AiCallModal({ open, onClose, chat = false, studyContext, initialVideo = false, initialBoard = false }: { open: boolean; onClose: () => void; chat?: boolean; studyContext?: StudyCallContext; initialVideo?: boolean; initialBoard?: boolean }) {

@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { VoiceBeam } from "voice-glow";
 import { MicOff } from "lucide-react";
+import LalaAvatar from "./LalaAvatar";
 import "./voice-assistant-card.css";
 
 function SwapText({ value }: { value: string }) {
@@ -39,9 +40,11 @@ export interface VoiceAssistantCardProps {
   level: () => number;
   onMic: () => void;
   compact?: boolean;
+  hideIdentity?: boolean;
+  speakerLevel: () => number;
 }
 
-export default function VoiceAssistantCard({ name, phase, status, muted, waiting, captions, transcript, reply, level, onMic, compact = false }: VoiceAssistantCardProps) {
+export default function VoiceAssistantCard({ name, phase, status, muted, waiting, captions, transcript, reply, level, onMic, compact = false, hideIdentity = false, speakerLevel }: VoiceAssistantCardProps) {
   const [dark, setDark] = useState(false);
   const wave = useRef<HTMLSpanElement>(null);
   const processing = ["thinking", "searching", "working", "connecting"].includes(phase);
@@ -75,10 +78,13 @@ export default function VoiceAssistantCard({ name, phase, status, muted, waiting
 
   const content = (
     <div className="eva-inner">
-      <header className="eva-top"><span className={`momo-call-swatch${name === "Lala" ? " is-lala" : ""}`} aria-hidden="true" />
+      {!hideIdentity && <header className="eva-top">
+        {name === "Lala"
+          ? <LalaAvatar speakerLevel={phase === "speaking" ? speakerLevel : undefined} />
+          : <span className="momo-call-swatch" aria-hidden="true" />}
         <div><strong>{name}</strong><small>Teman bicara kamu</small></div>
         <span className="eva-live-dot" data-live={audible} aria-hidden="true" />
-      </header>
+      </header>}
       {!compact && <div className="eva-body">
         <div className="eva-bubble-row"><p className="eva-bubble">{captions && reply ? reply : waiting ? "Sebentar ya, kita sedang terhubung." : "Aku di sini. Mau bahas apa hari ini?"}</p></div>
         {captions && transcript && <p className="eva-transcript" aria-label="Ucapanmu">{transcript.split(/(\s+)/).map((word, index) => /^\s+$/.test(word) ? word : <span className="eva-stream-word" key={index}>{word}</span>)}</p>}

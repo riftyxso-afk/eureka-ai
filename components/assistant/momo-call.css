@@ -317,6 +317,22 @@
 }
 .dark .is-chat-call .momo-call-user { background: #193e70; color: #f4f8ff; }
 .is-chat-call .momo-call-response { color: var(--call-ink); }
+.momo-call-response.is-lala {
+  display: grid;
+  align-items: start;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  --lala-avatar-size: clamp(40px, 6vw, 48px);
+}
+.momo-call-response.is-lala > p {
+  min-width: 0;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.6;
+}
 .momo-call.is-chat-call .momo-call-stage {
   grid-row: 3;
   align-content: center;

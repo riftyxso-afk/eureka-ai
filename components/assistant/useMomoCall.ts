@@ -255,9 +255,9 @@ export function useMomoCall(onVoiceEnd?: () => void) {
   }, []);
   useEffect(() => stop, [stop]);
 
-  const level = useCallback(() => {
+  const level = useCallback((source: "auto" | "speaker" = "auto") => {
     const session = active.current;
-    const analyser = session?.speaking ? session.speaker : session && !micBlocked(session) ? session.mic : undefined;
+    const analyser = session?.speaking ? session.speaker : source === "auto" && session && !micBlocked(session) ? session.mic : undefined;
     if (!analyser) return 0;
     const samples = meterSamples.current;
     analyser.getFloatTimeDomainData(samples);
@@ -265,6 +265,8 @@ export function useMomoCall(onVoiceEnd?: () => void) {
     for (const sample of samples) total += sample * sample;
     return Math.min(1, Math.max(0, Math.sqrt(total / samples.length) - 0.006) * 5);
   }, []);
+
+  const speakerLevel = useCallback(() => level("speaker"), [level]);
 
   function fail(message: string) {
     stop();
@@ -984,7 +986,7 @@ Pesan pengguna: ${JSON.stringify(text)}` } });
   return {
     phase, muted, error, transcript, reply, backup, level, start, stop, toggleMute,
     workspaceLinks, workspaceLoading, deleteTitle,
-    turns, showCurrent, sendText, sendVideoFrame, updateContext, studyVideo,
+    turns, showCurrent, sendText, sendVideoFrame, updateContext, studyVideo, speakerLevel,
     confirmWorkspaceDelete: (allowed: boolean) => deleteDecision.current?.(allowed),
   };
 }
