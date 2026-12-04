@@ -1,65 +1,188 @@
 import PDFDocument from "pdfkit";
-import { unified } from "unified";
-import remarkParse from "remark-parse";
-import remarkGfm from "remark-gfm";
+import type { RootContent, Table } from "mdast";
+import { studyDocumentContent, studyDocumentReferences, studyTableWidths, studyText } from "./study-document-content";
 import type { StudySource } from "./study-sources-types";
 
-type Block = { type: string; value?: string; depth?: number; ordered?: boolean; children?: Block[] };
-const plain = (node: Block): string => node.value ?? node.children?.map(plain).join("") ?? "";
+const margin = 54;
+const tablePadding = 6;
+const tableLineHeight = 13;
 
-/** Render a real, selectable-text PDF locally; never execute model-generated HTML. */
+function wrapCell(text: string, width: number, measure: (text: string) => number): string[] {
+  const lines: string[] = [];
+  for (const paragraph of text.split("\n")) {
+    let line = "";
+    for (const word of paragraph.trim().split(/\s+/)) {
+      const next = line ? line + " " + word : word;
+      if (measure(next) <= width) {
+        line = next;
+        continue;
+      }
+      if (line) lines.push(line);
+      line = "";
+      for (const character of word) {
+        if (line && measure(line + character) > width) {
+          lines.push(line);
+          line = "";
+        }
+        line += character;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
 export async function createStudyPdf(title: string, markdown: string, sources: StudySource[]): Promise<Buffer> {
-  const tree = unified().use(remarkParse).use(remarkGfm).parse(markdown.slice(0, 60000));
-  const doc = new PDFDocument({ size: "A4", margin: 48, bufferPages: true, info: { Title: title, Author: "Eureka" } });
+  const content = studyDocumentContent(title, markdown);
+  const doc = new PDFDocument({ size: "A4", margin, bufferPages: true, info: { Title: content.title, Author: "Eureka" } });
   const chunks: Buffer[] = [];
   const complete = new Promise<Buffer>((resolve, reject) => {
     doc.on("data", chunk => chunks.push(Buffer.from(chunk)));
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
   });
-  const width = doc.page.width - 96;
-  const room = (height: number) => { if (doc.y + height > doc.page.height - 64) doc.addPage(); };
-  doc.font("Helvetica-Bold").fontSize(10).fillColor("#7047bd").text("EUREKA / BELAJAR");
-  doc.moveDown().fontSize(23).fillColor("#25232b").text(title, { width });
-  doc.moveDown(.7);
-  function render(node: Block) {
-    if (node.type === "heading") {
-      room(70);
-      doc.moveDown(.5).font("Helvetica-Bold").fontSize(node.depth === 1 ? 19 : node.depth === 2 ? 15 : 12).fillColor("#383044").text(plain(node), 48, doc.y, { width });
-      doc.moveDown(.4);
-    } else if (node.type === "table") {
-      const rows = node.children?.map(row => row.children?.map(plain) ?? []) ?? [];
-      if (!rows.length) return;
-      room(70);
-      doc.font("Helvetica").fontSize(9).fillColor("#25232b");
-      doc.table({ position: { x: 48 }, maxWidth: width, columnStyles: Array(rows[0].length).fill(width / rows[0].length), defaultStyle: { padding: 7, border: .5, borderColor: "#ddd8e6" }, rowStyles: i => i === 0 ? { backgroundColor: "#f0ebf7" } : {}, data: rows });
-      doc.x = 48;
-      doc.moveDown(.7);
-    } else if (node.type === "list") {
-      node.children?.forEach((item, index) => {
-        room(35);
-        doc.font("Helvetica").fontSize(11).fillColor("#25232b").text(`${node.ordered ? `${index + 1}.` : "•"} ${plain(item)}`, 56, doc.y, { width: width - 8, lineGap: 4, paragraphGap: 7 });
-      });
-      doc.x = 48;
-    } else if (node.type === "paragraph" || node.type === "code") {
-      room(30);
-      doc.font(node.type === "code" ? "Courier" : "Helvetica").fontSize(node.type === "code" ? 9 : 11).fillColor("#25232b").text(plain(node), 48, doc.y, { width, lineGap: 4, paragraphGap: 9 });
-    } else node.children?.forEach(render);
+  const width = doc.page.width - margin * 2;
+  const bottom = doc.page.height - margin;
+  const bodyFont = () => doc.font("Helvetica").fontSize(11);
+  const keep = (height: number) => {
+    if (doc.y + height > bottom && doc.y > margin) doc.addPage();
+  };
+
+  function paragraph(value: string, inset = 0, options: PDFKit.Mixins.TextOptions = {}) {
+    if (!value.trim()) return;
+    const style = { width: width - inset, lineGap: 3, ...options };
+    keep(Math.min(31, doc.heightOfString(value, style)));
+    doc.text(value, margin + inset, doc.y, style);
+    doc.y += 8;
   }
+
+  function heading(value: string, level: number) {
+    if (!value.trim()) return;
+    doc.font("Helvetica-Bold").fontSize(level === 0 ? 16 : level === 1 ? 13 : 11);
+    const spaceBefore = level === 0 ? 12 : 8;
+    const style = { width, lineGap: 2 };
+    keep(spaceBefore + doc.heightOfString(value, style) + 31);
+    if (doc.y > margin) doc.y += spaceBefore;
+    doc.text(value, margin, doc.y, style);
+    doc.y += 6;
+  }
+
+  function table(node: Table, inset: number) {
+    const widths = studyTableWidths(node, width - inset);
+    if (!widths.length) return;
+    const left = margin + inset;
+    const rows = node.children.map((row, index) => {
+      doc.font(index === 0 ? "Helvetica-Bold" : "Helvetica").fontSize(9.5);
+      return widths.map((columnWidth, i) => wrapCell(
+        row.children[i] ? studyText(row.children[i]) : "",
+        Math.max(8, columnWidth - 2 * tablePadding),
+        value => doc.widthOfString(value),
+      ));
+    });
+    const rowLines = (row: string[][]) => Math.max(...row.map(column => column.length));
+    const rowHeight = (lines: number) => lines * tableLineHeight + 2 * tablePadding;
+    const pageCapacity = bottom - margin;
+    const [header, ...body] = rows;
+    const headerLines = rowLines(header);
+    const repeatedHeader = body.length > 0 && rowHeight(headerLines) < pageCapacity / 3;
+
+    function drawRow(row: string[][], offset: number, count: number, isHeader: boolean) {
+      const top = doc.y;
+      let x = left;
+      doc.font(isHeader ? "Helvetica-Bold" : "Helvetica").fontSize(9.5);
+      widths.forEach((columnWidth, i) => {
+        const align = node.align?.[i] ?? "left";
+        row[i].slice(offset, offset + count).forEach((line, j) => {
+          const available = Math.max(0, columnWidth - 2 * tablePadding - doc.widthOfString(line));
+          const shift = align === "right" ? available : align === "center" ? available / 2 : 0;
+          doc.text(line, x + tablePadding + shift, top + tablePadding + j * tableLineHeight, { lineBreak: false });
+        });
+        x += columnWidth;
+      });
+      doc.y = top + rowHeight(count);
+      doc.lineWidth(isHeader ? 0.7 : 0.35).strokeColor("black").moveTo(left, doc.y).lineTo(left + width - inset, doc.y).stroke();
+    }
+
+    if (repeatedHeader) {
+      const firstHeight = rowHeight(headerLines) + rowHeight(rowLines(body[0]));
+      keep(firstHeight <= pageCapacity ? firstHeight : rowHeight(headerLines) + rowHeight(1));
+    }
+    for (const [index, row] of rows.entries()) {
+      const isHeader = index === 0;
+      const count = rowLines(row);
+      const headerHeight = isHeader || !repeatedHeader ? 0 : rowHeight(headerLines);
+      const nextPage = () => {
+        doc.addPage();
+        if (headerHeight) drawRow(header, 0, headerLines, true);
+      };
+      if (doc.y + rowHeight(count) > bottom && rowHeight(count) <= pageCapacity - headerHeight) nextPage();
+      for (let offset = 0; offset < count;) {
+        if (doc.y + rowHeight(1) > bottom) nextPage();
+        const fit = Math.min(count - offset, Math.floor((bottom - doc.y - 2 * tablePadding) / tableLineHeight));
+        drawRow(row, offset, fit, isHeader);
+        offset += fit;
+      }
+    }
+    doc.y += 12;
+  }
+
+  function render(node: RootContent, inset = 0) {
+    switch (node.type) {
+      case "heading":
+        heading(studyText(node), Math.max(0, node.depth - content.headingBase));
+        break;
+      case "table":
+        table(node, inset);
+        break;
+      case "paragraph":
+        bodyFont();
+        paragraph(studyText(node), inset);
+        break;
+      case "code":
+        doc.font("Courier").fontSize(9);
+        paragraph(node.value, inset + 12);
+        break;
+      case "blockquote":
+        node.children.forEach(child => render(child, Math.min(inset + 15, 90)));
+        break;
+      case "list":
+        node.children.forEach((item, index) => {
+          const marker = typeof item.checked === "boolean" ? (item.checked ? "[x]" : "[ ]")
+            : node.ordered ? String((node.start ?? 1) + index) + "." : "•";
+          const textInset = Math.min(inset + 23, 100);
+          bodyFont();
+          keep(31);
+          const top = doc.y;
+          doc.text(marker, margin + textInset - 23, top, { lineBreak: false });
+          doc.y = top;
+          item.children.forEach(child => render(child, textInset));
+        });
+        break;
+    }
+  }
+
   try {
-    const blocks = tree.children as Block[];
-    blocks.forEach((block, index) => { if (!(index === 0 && block.type === "heading" && plain(block) === title)) render(block); });
-    const references = sources.filter(source => /^https?:\/\//i.test(source.url)).slice(0, 12);
+    doc.fillColor("black").font("Helvetica-Bold").fontSize(26).text(content.title, margin, margin, { width, lineGap: 3 });
+    doc.y += 13;
+    content.blocks.forEach(block => render(block));
+    const references = studyDocumentReferences(sources);
     if (references.length) {
-      render({ type: "heading", depth: 2, value: "Sumber" });
-      references.forEach((source, index) => render({ type: "paragraph", value: `${index + 1}. ${source.title}\n${source.url}` }));
+      heading("Sumber rujukan", 0);
+      for (const source of references) {
+        bodyFont().fontSize(10);
+        paragraph(String(source.number) + ". " + source.title, 0, { link: source.url, underline: true });
+      }
     }
     const range = doc.bufferedPageRange();
-    for (let i = 0; i < range.count; i++) {
-      doc.switchToPage(i);
-      doc.font("Helvetica").fontSize(8).fillColor("#777777").text(`Eureka · ${i + 1} / ${range.count}`, 48, doc.page.height - 36, { lineBreak: false });
+    for (let index = 0; index < range.count; index++) {
+      doc.switchToPage(range.start + index);
+      doc.font("Helvetica").fontSize(9).fillColor("black");
+      const number = String(index + 1);
+      doc.text(number, margin + width - doc.widthOfString(number), doc.page.height - 32, { lineBreak: false });
     }
     doc.end();
-  } catch (error) { doc.destroy(error instanceof Error ? error : new Error("PDF gagal dibuat")); }
+  } catch (error) {
+    doc.destroy(error instanceof Error ? error : new Error("PDF gagal dibuat"));
+  }
   return complete;
 }

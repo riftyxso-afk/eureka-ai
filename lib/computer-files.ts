@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { runStudyComputerExport } from "./study-browser";
 import { saveStudyFile, type StudyFile } from "./study-files";
 import { generateImageViaOpenAgentic } from "./image-gen";
+import { saveStudyDocument } from "./study-documents";
 import type { StudySource } from "./study-sources-types";
 
 const mimeTypes: Record<string, string> = {
@@ -35,8 +36,12 @@ export async function createComputerFiles(input: {
   const formats = requestedComputerFormats(input.prompt);
   for (const format of formats) {
     input.signal.throwIfAborted();
-    input.emit(format === "image" ? "Menghasilkan gambar…" : "Membuat " + format.toUpperCase() + " di komputer…");
     try {
+      if (format === "pdf" || format === "docx") {
+        files.push(await saveStudyDocument(input, format));
+        continue;
+      }
+      input.emit(format === "image" ? "Menghasilkan gambar…" : "Membuat " + format.toUpperCase() + " di komputer…");
       let image: { data: string; extension: string } | undefined;
       if (format === "image") {
         const data = await generateImageViaOpenAgentic(input.prompt + "\nKonteks: " + input.title + "\n" + input.text.slice(0, 1200));
