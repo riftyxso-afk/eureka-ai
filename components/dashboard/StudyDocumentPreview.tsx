@@ -96,9 +96,15 @@ export default function StudyDocumentPreview({ sessionId, files, title, onClose 
         setRendered(page);
         const [content, annotations] = await Promise.all([current.getTextContent(), current.getAnnotations()]);
         if (cancelled) return;
+        const matrix = new DOMMatrix(sheet.transform);
         const links: PageLink[] = annotations.flatMap(annotation => {
-          if (typeof annotation.url !== "string" || !/^https?:\/\//i.test(annotation.url) || !annotation.rect) return [];
-          const [x1, y1, x2, y2] = sheet.convertToViewportRectangle(annotation.rect);
+          const rect = annotation.rect;
+          if (typeof annotation.url !== "string" || !/^https?:\/\//i.test(annotation.url) ||
+            !Array.isArray(rect) || rect.length !== 4 || !rect.every(Number.isFinite)) return [];
+          const first = matrix.transformPoint({ x: rect[0], y: rect[1] });
+          const last = matrix.transformPoint({ x: rect[2], y: rect[3] });
+          const { x: x1, y: y1 } = first;
+          const { x: x2, y: y2 } = last;
           return [{ url: annotation.url, left: Math.min(x1, x2) / sheet.width * 100, top: Math.min(y1, y2) / sheet.height * 100,
             width: Math.abs(x2 - x1) / sheet.width * 100, height: Math.abs(y2 - y1) / sheet.height * 100 }];
         });
