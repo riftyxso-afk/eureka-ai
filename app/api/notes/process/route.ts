@@ -2,7 +2,7 @@
  * POST /api/notes/process — MEMBUAT JOB BACKGROUND.
  *
  * Validasi cepat lalu balas 202 { jobId } seketika; pekerjaan berat (ekstraksi,
- * bab AI, enrichment, RAG, kuis) berjalan di latar belakang via lib/jobQueue.
+ * bab AI, enrichment, RAG) berjalan di latar belakang via lib/jobQueue.
  * User bebas pindah halaman — progres & notifikasi selesai dikirim otomatis.
  *
  * - Progress realtime saat modal terbuka: SSE /api/notes/process-progress/[sessionId]
@@ -322,8 +322,7 @@ export async function POST(req: NextRequest) {
             noteId: note.id,
             noteTitle: note.title,
           });
-          tracker.emit("study_tools", 100, "Selesai!");
-          if (userId) await captureServerEvent(userId, "note_created");
+          tracker.emit("rag", 100, "Catatan siap dipelajari.", true);
           console.info(`[api/notes/process] Selesai: ${note.id} (${note.title})`);
 
           // Notifikasi in-app (lonceng) + XP, hanya bila user diketahui.
@@ -336,7 +335,7 @@ export async function POST(req: NextRequest) {
                   warnings && warnings.length > 0
                     ? `“${note.title}” sudah siap, tapi ${warnings.length} sumber gagal diproses.`
                     : `“${note.title}” sudah siap dipelajari.`,
-                link: `/dashboard/note/${note.id}`,
+                link: `/dashboard-v2/note/${encodeURIComponent(note.id)}`,
               });
             } catch (e) {
               console.warn("[api/notes/process] Notifikasi dilewati:", e);
@@ -346,7 +345,7 @@ export async function POST(req: NextRequest) {
               await sendPushToUser(userId, {
                 title: "Catatan selesai dibuat!",
                 body: `“${note.title}” sudah siap dipelajari.`,
-                url: `/dashboard/note/${note.id}`,
+                url: `/dashboard-v2/note/${encodeURIComponent(note.id)}`,
                 tag: `note-ready-${note.id}`,
               });
             } catch (e) {
@@ -357,6 +356,7 @@ export async function POST(req: NextRequest) {
             } catch (e) {
               console.warn("[api/notes/process] XP dilewati:", e);
             }
+            await captureServerEvent(userId, "note_created").catch(() => {});
           }
         } catch (e) {
           if (e instanceof JobCancelledError || (await isJobCancelled(id))) {
@@ -386,9 +386,7 @@ export async function POST(req: NextRequest) {
 
     // Eksekusi setelah respons HTTP (Vercel & self-hosted) — bukan setImmediate
     // yang mati saat fungsi dibekukan di serverless.
-    runAfter(() => {
-      void executeJob(jobId);
-    });
+    runAfter(() => executeJob(jobId));
 
     return NextResponse.json(
       { jobId, status: "queued", message: "Proses berjalan di latar belakang." },

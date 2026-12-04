@@ -17,6 +17,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -29,6 +30,13 @@ import { ensurePushSetup } from "@/lib/push";
 
 export const ACTIVE_JOBS_KEY = "eureka_active_jobs";
 const POLL_MS = 4000;
+const NOTE_JOB_READY = "eureka:note-job-ready";
+type CompletedNoteJob = { jobId: string; noteId: string; noteTitle?: string };
+
+export function completeNoteJob(job: CompletedNoteJob) {
+  removeActiveJobId(job.jobId);
+  window.dispatchEvent(new CustomEvent(NOTE_JOB_READY, { detail: job }));
+}
 
 export function getActiveJobIds(): string[] {
   if (typeof window === "undefined") return [];
@@ -68,6 +76,7 @@ export function removeActiveJobId(jobId: string): void {
 export function notifyBrowserNoteReady(noteId: string, noteTitle: string): void {
   if (
     typeof window === "undefined" ||
+    !document.hidden ||
     typeof Notification === "undefined" ||
     Notification.permission !== "granted"
   ) {
@@ -77,7 +86,7 @@ export function notifyBrowserNoteReady(noteId: string, noteTitle: string): void 
     const n = new Notification("Catatan selesai dibuat!", {
       body: `“${noteTitle}” sudah siap dipelajari.`,
       tag: `note-ready-${noteId}`,
-      icon: "/logo.png",
+      icon: "/icons/momo-192.png",
     });
     n.onclick = () => {
       window.focus();
@@ -127,6 +136,7 @@ export function JobWatcherProvider({
   const router = useRouter();
   const inV2 = isDashboardV2(usePathname());
   const [runningJobs, setRunningJobs] = useState<RunningJobInfo[]>([]);
+  const seen = useRef(new Set<string>());
 
   const notePath = useCallback((id: string) =>
     inV2 ? v2NotePath(id) : `/dashboard/note/${encodeURIComponent(id)}`, [inV2]);
@@ -138,16 +148,40 @@ export function JobWatcherProvider({
     });
   }, [router]);
 
+  useEffect(() => {
+    const receive = (event: Event) => {
+      const { jobId, noteId, noteTitle = "Catatan kamu" } = (event as CustomEvent<CompletedNoteJob>).detail;
+      setRunningJobs(previous => previous.filter(job => job.id !== jobId));
+      if (seen.current.has(jobId)) return;
+      seen.current.add(jobId);
+      if (seen.current.size > 60) seen.current.delete(seen.current.values().next().value!);
+      playCompletionSound();
+      showToast({
+        title: "Catatan selesai dibuat!",
+        message: `“${noteTitle}” sudah siap dipelajari.`,
+        variant: "success",
+        link: notePath(noteId),
+        linkLabel: "Buka catatan",
+      });
+      notifyBrowserNoteReady(noteId, noteTitle);
+      recordFirstNote(noteId, jobId);
+      window.dispatchEvent(new CustomEvent("note-ready", { detail: { noteId } }));
+    };
+    window.addEventListener(NOTE_JOB_READY, receive);
+    return () => window.removeEventListener(NOTE_JOB_READY, receive);
+  }, [notePath, showToast]);
+
   // Daftarkan perangkat untuk Web Push bila izin notifikasi sudah diberikan
   // (menutup celah: user yang kembali ke aplikasi tanpa submit catatan baru).
   useEffect(() => {
-    if (
-      typeof window !== "undefined" &&
-      typeof Notification !== "undefined" &&
-      Notification.permission === "granted"
-    ) {
-      void ensurePushSetup(getUserId());
-    }
+    const refreshPush = () => { void ensurePushSetup(getUserId()); };
+    refreshPush();
+    window.addEventListener("focus", refreshPush);
+    window.addEventListener("online", refreshPush);
+    return () => {
+      window.removeEventListener("focus", refreshPush);
+      window.removeEventListener("online", refreshPush);
+    };
   }, []);
 
   // Klik "Lihat" pada toast / notifikasi browser → buka catatan
@@ -206,26 +240,8 @@ export function JobWatcherProvider({
           } | null;
           const job = data?.job;
           if (!job) continue;
-          if (job.status === "done") {
-            removeActiveJobId(job.id);
-            setRunningJobs((prev) => prev.filter((j) => j.id !== job.id));
-            const noteId = job.noteId ?? "";
-            const noteTitle = job.noteTitle ?? "Catatan kamu";
-            playCompletionSound();
-            showToast({
-              title: "Catatan selesai dibuat!",
-              message: `“${noteTitle}” sudah siap dipelajari.`,
-              variant: "success",
-              link: noteId ? notePath(noteId) : undefined,
-              linkLabel: "Lihat",
-            });
-            notifyBrowserNoteReady(noteId, noteTitle);
-            if (noteId) {
-              recordFirstNote(noteId, job.id);
-              window.dispatchEvent(
-                new CustomEvent("note-ready", { detail: { noteId } })
-              );
-            }
+          if (job.status === "done" && job.noteId) {
+            completeNoteJob({ jobId: job.id, noteId: job.noteId, noteTitle: job.noteTitle });
           } else if (job.status === "error") {
             removeActiveJobId(job.id);
             setRunningJobs((prev) => prev.filter((j) => j.id !== job.id));

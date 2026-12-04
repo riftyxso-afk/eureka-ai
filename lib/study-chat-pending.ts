@@ -1,4 +1,5 @@
 import type { StudyAttachment, StudyFocusMode } from "./assistant/prepareStudyAttachment";
+import type { StudyDocumentOptions } from "./study-document-options";
 
 export const STUDY_CHAT_PENDING = "eureka:study-chat-pending";
 
@@ -9,6 +10,7 @@ export type StudyChatPending = {
   connector?: string;
   attachment?: StudyAttachment | null;
   studyFocus?: StudyFocusMode;
+  documentOptions?: StudyDocumentOptions;
 };
 
 let memoryStudyPending: StudyChatPending | null = null;
@@ -57,7 +59,7 @@ export async function openStudyChat(
   prompt: string,
   noteId?: string,
   connector?: string,
-  options?: { attachment?: StudyAttachment | null; studyFocus?: StudyFocusMode }
+  options?: { attachment?: StudyAttachment | null; studyFocus?: StudyFocusMode; documentOptions?: StudyDocumentOptions }
 ) {
   const { apiFetch } = await import("@/lib/apiClient");
   const { getUserId } = await import("@/lib/identity");
@@ -77,6 +79,7 @@ export async function openStudyChat(
     connector,
     attachment: options?.attachment ?? null,
     studyFocus: options?.studyFocus,
+    documentOptions: options?.documentOptions,
   };
   saveStudyPending(pending);
   return "/dashboard-v2/tanya-momo/" + encodeURIComponent(data.session.id) + "?mode=study";

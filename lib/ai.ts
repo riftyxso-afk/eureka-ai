@@ -530,6 +530,8 @@ export interface AiChatStreamOptions extends AiChatOptions {
   signal?: AbortSignal;
   /** Opt in only when the consumer can discard already emitted text. */
   onReset?: () => void;
+  /** Use for file generation where partial output cannot be delivered safely. */
+  requireComplete?: boolean;
   /** Riwayat percakapan sebelum pesan user saat ini (role user/assistant). */
   history?: { role: "user" | "assistant"; content: string }[];
   /** Panggil callback per kejadian (meta/token/error). */
@@ -701,6 +703,7 @@ export async function aiChatStream(
         } else if (buffer.trim()) line(buffer);
         if (!began || !pieces.join("").trim()) throw new Error("AI mengembalikan respons kosong.");
         if (!completed || finishReason === "content_filter" || finishReason === "tool_calls") throw new Error("Jawaban AI belum lengkap.");
+        if (options.requireComplete && finishReason === "length") throw new Error("Dokumen AI terpotong.");
         const content = pieces.join("");
         if (options.json) {
           if (finishReason === "length") throw new Error("JSON AI terpotong.");

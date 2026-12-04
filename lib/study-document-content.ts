@@ -40,7 +40,11 @@ export function studyDocumentReferences(sources: StudySource[]) {
     try {
       const url = new URL(source.url);
       if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return [];
-      return [{ number: index + 1, title: source.title.trim() || url.hostname, url: url.href }];
+      const title = source.title.trim() || url.hostname;
+      const publisher = source.byline?.trim();
+      const year = source.publishedAt?.match(/^\d{4}\b/)?.[0];
+      const details = [publisher && publisher !== title ? publisher : "", year].filter(Boolean);
+      return [{ number: index + 1, title: details.length ? title + " (" + details.join(", ") + ")" : title, url: url.href }];
     } catch {
       return [];
     }

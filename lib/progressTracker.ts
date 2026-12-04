@@ -1,6 +1,6 @@
 /**
  * Progress tracking untuk proses pembuatan catatan (ekstrak → bab →
- * enrichment web search → RAG → study tools), dikirim realtime via SSE.
+ * enrichment web search → penyimpanan), dikirim realtime via SSE.
  *
  * Store in-memory per sesi (Map) dengan TTL 10 menit — pola sama seperti
  * store JSON MVP lain; nanti bisa diganti Redis bila perlu horizontal scaling.
@@ -10,8 +10,7 @@ export type ProcessPhase =
   | "extract"
   | "chapters"
   | "enrichment"
-  | "rag"
-  | "study_tools";
+  | "rag";
 
 /**
  * Info langkah (step) yang ikut pada event kemajuan — dipakai UI untuk
@@ -90,14 +89,13 @@ export function closeSession(sessionId: string) {
 
 /**
  * Batas fase pada persen keseluruhan:
- * extract 0-15, chapters 15-50, enrichment 50-80, rag 80-90, study_tools 90-100.
+ * extract 0-15, chapters 15-50, enrichment 50-80, rag 80-100.
  */
 const PHASES: Record<ProcessPhase, { base: number; span: number }> = {
   extract: { base: 0, span: 15 },
   chapters: { base: 15, span: 35 },
   enrichment: { base: 50, span: 30 },
-  rag: { base: 80, span: 10 },
-  study_tools: { base: 90, span: 10 },
+  rag: { base: 80, span: 20 },
 };
 
 /** Konversi fraksi (0..1) dalam satu fase → persen absolut 0-100. */
@@ -120,7 +118,6 @@ export const PHASE_STEP_META: Record<ProcessPhase, { label: string; icon: string
   chapters: { label: "Menyusun bab catatan", icon: "pen" },
   enrichment: { label: "Memperkaya dengan pencarian web", icon: "globe" },
   rag: { label: "Menyiapkan pencarian cerdas", icon: "database" },
-  study_tools: { label: "Membuat kuis & kartu hafalan", icon: "layers" },
 };
 
 export class ProgressTracker {

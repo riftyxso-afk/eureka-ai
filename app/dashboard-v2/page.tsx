@@ -30,6 +30,7 @@ import StudyMode from "@/components/dashboard/StudyMode";
 import ProfileChecklist from "@/components/tutorial/ProfileChecklist";
 import { usePromptNoteJob } from "@/components/dashboard/usePromptNoteJob";
 import PromptNoteProgress from "@/components/dashboard/PromptNoteProgress";
+import { NotificationBell } from "@/components/dashboard/NotificationBell";
 import SpeechInput from "@/components/asisten/SpeechInput";
 import AiCallModal from "@/components/assistant/AiCallModal";
 import CallIntroBanner from "@/components/dashboard/CallIntroBanner";
@@ -325,7 +326,7 @@ export default function DashboardV2() {
         <button type="button" aria-pressed={workspace === "chat"} onClick={() => selectWorkspace("chat")}>Chat</button>
         <button type="button" aria-pressed={workspace === "study"} onClick={() => selectWorkspace("study")}>Belajar</button>
       </div>
-      <div className="dv2-account"><PageTutorial guideId={workspace === "study" ? "study-mode" : "dashboard"} /><Link href="/dashboard-v2/aktivitas" className="dv2-stat dv2-streak"><Flame trigger="none" size={16} />{stats ? `${stats.streak} hari` : "Streak"}</Link><Link href="/dashboard-v2/profil" className="dv2-stat dv2-level"><Trophy trigger="none" size={16} />{stats ? `Level ${stats.level}` : "Profil"}</Link><Link href="/dashboard-v2/pricing" className="dv2-stat dv2-upgrade"><Crown trigger="none" size={16} />{isPremium ? "Pro" : "Upgrade"}</Link></div>
+      <div className="dv2-account"><PageTutorial guideId={workspace === "study" ? "study-mode" : "dashboard"} /><NotificationBell /><Link href="/dashboard-v2/aktivitas" className="dv2-stat dv2-streak"><Flame trigger="none" size={16} />{stats ? `${stats.streak} hari` : "Streak"}</Link><Link href="/dashboard-v2/profil" className="dv2-stat dv2-level"><Trophy trigger="none" size={16} />{stats ? `Level ${stats.level}` : "Profil"}</Link><Link href="/dashboard-v2/pricing" className="dv2-stat dv2-upgrade"><Crown trigger="none" size={16} />{isPremium ? "Pro" : "Upgrade"}</Link></div>
     </header>
     <main className="dv2-main">
       {noteRequest && <section className="dv2-note-options" aria-label="Atur catatan sebelum membuat"><NoteCreateWizardPanel prompt={noteRequest.prompt} onClose={() => setNoteRequest(null)} onStart={startConfiguredNote} /></section>}

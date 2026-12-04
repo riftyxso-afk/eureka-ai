@@ -12,8 +12,8 @@ import { apiFetch } from "@/lib/apiClient";
 
 const SW_PATH = "/sw.js";
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
-/** Key localStorage per endpoint — cegah POST subscription berulang. */
-const REGISTERED_KEY = "eureka_push_registered";
+const registrations = new Map<string, number>();
+let registration: Promise<void> | undefined;
 
 /** Konversi base64url (VAPID key) → Uint8Array untuk applicationServerKey. */
 function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
@@ -33,6 +33,13 @@ function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
  */
 export async function ensurePushSetup(userId: string): Promise<void> {
   if (!userId || typeof window === "undefined") return;
+  if (registration) return registration;
+  registration = registerPush(userId);
+  try { await registration; }
+  finally { registration = undefined; }
+}
+
+async function registerPush(userId: string) {
   try {
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
     if (
@@ -55,12 +62,11 @@ export async function ensurePushSetup(userId: string): Promise<void> {
       }));
     if (!sub) return;
 
-    // Sudah terdaftar di backend (per endpoint) — jangan kirim ulang.
-    const registered: string[] = JSON.parse(
-      window.localStorage.getItem(REGISTERED_KEY) ?? "[]"
-    );
-    if (!registered.includes(sub.endpoint)) {
-      await apiFetch("/api/notifications/push-subscribe", {
+    // The server holds subscriptions in memory. Refresh after navigation/reload
+    // or when the same open page has been idle for a while.
+    const key = userId + ":" + sub.endpoint;
+    if (Date.now() - (registrations.get(key) ?? 0) > 5 * 60_000) {
+      const response = await apiFetch("/api/notifications/push-subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -68,11 +74,7 @@ export async function ensurePushSetup(userId: string): Promise<void> {
           subscription: sub.toJSON(),
         }),
       });
-      registered.push(sub.endpoint);
-      window.localStorage.setItem(
-        REGISTERED_KEY,
-        JSON.stringify(registered.slice(-20))
-      );
+      if (response.ok) registrations.set(key, Date.now());
     }
   } catch {
     // Tidak didukung / ditolak — biarkan, push tetap opsional.

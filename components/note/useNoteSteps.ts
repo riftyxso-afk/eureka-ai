@@ -41,6 +41,7 @@ export function useNoteSteps() {
     if (!step?.id || !step.label) return;
     const seen = seenRef.current;
     const existing = seen.get(step.id);
+    if (existing?.status === "done" && step.status === "active") return;
     if (existing) {
       // Update di tempat — tidak menambah baris baru (aman untuk replay).
       seen.set(step.id, { ...step });

@@ -10,9 +10,9 @@ async function main() {
   t.advance("chapters", 0.1, "Bab 1/4…");
   t.advance("chapters", 0.5, "Bab 2/4…");
   t.done("chapters", "4 bab tersusun");
-  t.run("enrichment", "Mencari fakta pendukung…", "Enrichment selesai", async () => null);
-  t.done("rag", "Pencarian cerdas siap");
-  t.done("study_tools", "Kuis & kartu hafalan dibuat");
+  await t.run("enrichment", "Mencari fakta pendukung…", "Enrichment selesai", async () => null);
+  t.advance("rag", 0.85, "Menyimpan catatan…");
+  t.done("rag", "Catatan siap dipelajari.");
 
   const events = getProgressEvents(sid);
   const stepEvents = events.filter((e) => e.step);
@@ -30,12 +30,13 @@ async function main() {
   const ok =
     stepEvents.length >= 5 &&
     stepEvents.every((e) => e.percent !== undefined && e.message && e.step?.id && e.step?.label && e.step?.icon) &&
-    ["extract", "chapters", "enrichment", "rag", "study_tools"].every((p) =>
-      events.some((e) => e.step?.id === p)
-    ) &&
+    phases.join(",") === "extract,chapters,enrichment,rag" &&
+    events.at(-1)?.percent === 100 &&
+    events.at(-1)?.step?.status === "done" &&
     events.every((e) => typeof e.phase === "string") &&
     // backward-compatible: semua event tetap punya phase/percent/message
     events.every((e) => "phase" in e && "percent" in e && "message" in e);
   console.log(ok ? "PROBE STEP LOLOS" : "PROBE GAGAL");
+  if (!ok) process.exitCode = 1;
 }
 void main();

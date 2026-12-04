@@ -8,10 +8,10 @@ import { after as nextAfter } from "next/server";
  * `after()` melempar error saat dipanggil → fallback ke setImmediate
  * agar route yang sama tetap berjalan tanpa modifikasi.
  */
-export function runAfter(fn: () => void): void {
+export function runAfter(fn: () => void | Promise<void>): void {
   try {
     nextAfter(fn);
   } catch {
-    setImmediate(fn);
+    setImmediate(() => { void Promise.resolve().then(fn).catch(error => console.error("[after]", error)); });
   }
 }

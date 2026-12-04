@@ -1,0 +1,60 @@
+.study-document-setup {
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid rgb(var(--clay-dark) / .15);
+  border-radius: 16px;
+  background: rgb(var(--clay-cream));
+  color: rgb(var(--clay-dark));
+}
+.study-document-setup::backdrop { background: #0008; }
+.study-document-setup form { display: grid; gap: 14px; }
+.study-document-setup h2 { display: flex; gap: 9px; align-items: center; font-size: 19px; font-weight: 700; }
+.study-document-setup label { display: grid; gap: 6px; font-size: 14px; font-weight: 650; }
+.study-document-setup :is(textarea, select) {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid rgb(var(--clay-dark) / .18);
+  border-radius: 8px;
+  background: rgb(var(--clay-cream));
+  color: inherit;
+  font-size: 16px;
+  font-weight: 400;
+}
+.study-document-kind-hint { margin-top: -7px; font-size: 13px; color: rgb(var(--clay-muted)); }
+.study-document-setup footer { display: flex; gap: 8px; justify-content: flex-end; }
+.study-document-setup button { padding: 8px 14px; min-height: 44px; border-radius: 8px; font-size: 14px; }
+.study-document-setup button[type=submit] { background: rgb(var(--clay-primary)); color: white; }
+.study-document-setup button:disabled, .study-document-preview button:disabled { opacity: .45; cursor: default; }
+.study-document-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 0 clamp(10px, 3vw, 24px) 9px;
+}
+.study-document-toolbar > button { padding: 0 10px; background: var(--learn-surface); }
+.study-document-pagination { display: flex; align-items: center; margin-left: auto; font-size: 13px; }
+.study-document-pagination span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.study-document-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(8px, 2vw, 20px);
+  background: var(--learn-surface);
+}
+.study-document-sheet {
+  position: relative;
+  margin-inline: auto;
+  background: white;
+  box-shadow: 0 1px 4px #0002;
+}
+.study-document-sheet canvas { display: block; width: 100%; height: auto; }
+.study-document-sheet a { position: absolute; }
+.study-document-sheet a:is(:hover, :focus-visible) { background: #0001; outline: 1px solid black; }
+.study-document-state { padding: 16px 8px; font-size: 14px; text-align: center; }
+@media (max-width: 400px) {
+  .study-document-pagination { margin-left: 0; }
+}

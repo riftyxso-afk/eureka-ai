@@ -21,7 +21,6 @@ import {
 } from "@/lib/processSubtitle";
 import { generateHighlightsForChapters } from "@/lib/ai-highlights";
 import { enrichNoteWithFirecrawl } from "@/lib/noteEnrich";
-import { generateFlashcards, generateQuiz } from "@/lib/studyTools";
 import {
   processWebPageToChapters,
   downloadWebImages,
@@ -614,10 +613,10 @@ export async function processNoteForBackground(
   }));
 
   await saveNoteWithChunks(note, storedChunks);
-  done("rag", "Knowledge base siap.");
 
   // Stabilo otomatis dari AI (default) — gagal tidak menggagalkan proses.
   if (!isFast) {
+    advance("rag", 0.92, "Menyiapkan penanda materi…");
     try {
       const highlightCount = await generateHighlightsForChapters(
         note.id,
@@ -631,29 +630,7 @@ export async function processNoteForBackground(
     }
   }
 
-  // FASE 5: Kuis & flashcards otomatis sesuai Mode Belajar (90-100%)
-  if (input.jobId && (await isJobCancelled(input.jobId))) {
-    throw new JobCancelledError();
-  }
-  const studyCounts: Record<string, number> = { ringkas: 0, standar: 5, lengkap: 10 };
-  // Mode CEPAT: tanpa kuis & flashcards — prioritas kecepatan selesai.
-  const studyCount = isFast ? 0 : (studyCounts[prefs.studyMode ?? "standar"] ?? 0);
-  if (studyCount > 0) {
-    advance("study_tools", 0.2, "Membuat kuis...");
-    try {
-      const [quizCount, cardCount] = await Promise.all([
-        generateQuiz(note.id, note.title, note.chapters ?? [], studyCount, prefs.bahasa),
-        generateFlashcards(note.id, note.chapters ?? [], studyCount, prefs.bahasa),
-      ]);
-      console.info(
-        `[notesProcessor] Kuis: ${quizCount} soal, Flashcards: ${cardCount} kartu`
-      );
-    } catch (e) {
-      console.warn("[notesProcessor] Kuis/flashcards dilewati:", e);
-    }
-  }
-  done("study_tools", "Selesai! Catatan siap dipelajari.");
-  report("study_tools", 100, "Selesai!");
+  // The route publishes the terminal event only after saving the completed job.
 
   return {
     note,

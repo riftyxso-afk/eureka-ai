@@ -11,6 +11,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import StudyArt from "@/components/dashboard/StudyArt";
 import StudyTarget from "./StudyTarget";
+import StudyDocumentSetup from "./StudyDocumentSetup";
+import { requestedStudyDocument, type StudyDocumentOptions } from "@/lib/study-document-options";
 import { studyGoalPrompt } from "@/lib/study-goal";
 import DocumentLogo from "@/components/ui/DocumentLogo";
 import AiDisclaimer from "@/components/ui/AiDisclaimer";
@@ -66,6 +68,7 @@ export default function StudyMode({ active }: { active: boolean }) {
   const [attachment, setAttachment] = useState<StudyAttachment | null>(null);
   const [preparingFile, setPreparingFile] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [documentSetup, setDocumentSetup] = useState<{ prompt?: string; defaults?: StudyDocumentOptions } | null>(null);
   const openingRef = useRef(false);
   const imported = useRef(false);
   const [days, setDays] = useState(0);
@@ -155,19 +158,24 @@ export default function StudyMode({ active }: { active: boolean }) {
     }
   }
 
-  async function submitGoal() {
-    const typed = goal.trim();
+  async function submitGoal(documentPrompt?: string, documentOptions?: StudyDocumentOptions) {
+    const typed = (documentPrompt ?? goal).trim();
     const prompt = typed || (attachment ? defaultStudyPromptForAttachment(attachment, studyFocus) : "");
     if (!prompt || openingRef.current || preparingFile) return;
+    const defaults = !documentOptions ? requestedStudyDocument(prompt) : null;
+    if (defaults) {
+      setDocumentSetup({ prompt: prompt.replace(/^\/dokumen\s*/i, ""), defaults });
+      return;
+    }
     openingRef.current = true;
     setOpening(true);
     setError("");
     try {
       const path = await openStudyChat(
-        studyGoalPrompt(prompt, days),
+        documentOptions ? prompt : studyGoalPrompt(prompt, days),
         noteId || undefined,
         undefined,
-        { attachment, studyFocus }
+        { attachment, studyFocus, documentOptions }
       );
       router.push(path);
     } catch (cause) {
@@ -321,8 +329,7 @@ export default function StudyMode({ active }: { active: boolean }) {
                           setAttachMenuOpen(false);
                           setDays(0);
                           setStudyFocus("research");
-                          setGoal("Buatkan PDF belajar yang rapi tentang ");
-                          input.current?.focus();
+                          setDocumentSetup({ prompt: goal.trim() });
                         }}
                       >
                         <StudyArt name="notebook" size={18} />
@@ -390,10 +397,23 @@ export default function StudyMode({ active }: { active: boolean }) {
           <div className="dv2-study-example-grid">
             {examples.map(example => {
               const label = <><StudyArt name={example.art} size={32} /><span><strong>{example.title}</strong><small>{example.body}</small></span></>;
-              return <button key={example.title} type="button" onClick={() => { setGoal(example.prompt); setStudyFocus(example.focus); setDays(example.title.includes("7 hari") ? 7 : 0); setError(""); input.current?.focus(); }}>{label}</button>;
+              return <button key={example.title} type="button" onClick={() => {
+                const defaults = requestedStudyDocument(example.prompt);
+                if (defaults) {
+                  setDocumentSetup({ prompt: example.prompt, defaults });
+                  return;
+                }
+                setGoal(example.prompt);
+                setStudyFocus(example.focus);
+                setDays(example.title.includes("7 hari") ? 7 : 0);
+                setError("");
+                input.current?.focus();
+              }}>{label}</button>;
             })}
           </div>
         </section>
+        {documentSetup && <StudyDocumentSetup {...documentSetup} hasMaterial={Boolean(noteId || attachment)} onClose={() => setDocumentSetup(null)}
+          onSubmit={(prompt, options) => { setDocumentSetup(null); void submitGoal(prompt, options); }} />}
         </>}
       </div>
     </section>

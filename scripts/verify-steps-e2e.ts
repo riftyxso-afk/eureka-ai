@@ -133,7 +133,7 @@ async function main() {
   console.log("klien-1:", c1.order.join(" → "), "| done:", c1.done, "| pct:", c1.percent);
   console.log("klien-2:", c2.order.join(" → "), "| done:", c2.done, "| pct:", c2.percent);
 
-  const expected = ["extract", "chapters", "enrichment", "rag", "study_tools"];
+  const expected = ["extract", "chapters", "enrichment", "rag"];
   const same = JSON.stringify(c1.order) === JSON.stringify(c2.order);
   const allSeen = expected.every((p) => c1.order.includes(p));
   const orderOk = expected.every((p) => c1.order.indexOf(p) === expected.indexOf(p));

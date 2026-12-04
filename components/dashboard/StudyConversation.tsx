@@ -6,6 +6,10 @@ import WebSources from "@/components/asisten/WebSources";
 import StudyResponseTools from "./StudyResponseTools";
 import StudyQuizSetup from "./StudyQuizSetup";
 import StudyArtifactDialog from "./StudyArtifactDialog";
+import StudyDocumentPreview from "./StudyDocumentPreview";
+import StudyDocumentSetup from "./StudyDocumentSetup";
+import { requestedStudyDocument, type StudyDocumentOptions } from "@/lib/study-document-options";
+import { studyDocumentFiles, type StudyFile } from "@/lib/study-file-types";
 import TrainingContribution from "./TrainingContribution";
 import { toast } from "@/lib/toast";
 import { isHierarchyRequest, parseStudyPracticeCommand, type StudyActivity } from "@/lib/study-intent";
@@ -71,6 +75,7 @@ import { studySourceVideos, type StudyVideo } from "@/lib/study-video";
 const STUDY_PROMPT_COMMANDS = [
   { key: "study-quiz", name: "/kuis", label: "Buat kuis", description: "/kuis", aliases: ["/quiz"], icon: <ListChecks size={16} /> },
   { key: "study-cards", name: "/flashcard", label: "Buat flashcard", description: "/flashcard", aliases: ["/card", "/kartu"], icon: <Layers size={16} /> },
+  { key: "study-document", name: "/dokumen", label: "Buat PDF / Word", description: "/dokumen", icon: <Download size={16} /> },
 ];
 
 type Turn = {
@@ -136,6 +141,8 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
   const [title, setTitle] = useState(initialTitle || "Belajar bersama Momo");
   const [draft, setDraft] = useState("");
   const [quizSetup, setQuizSetup] = useState(false);
+  const [documentSetup, setDocumentSetup] = useState<{ prompt?: string; defaults?: StudyDocumentOptions } | null>(null);
+  const [documentPreview, setDocumentPreview] = useState<{ title: string; files: StudyFile[] } | null>(null);
   const [loaded, setLoaded] = useState(!!initialMessages);
   const [error, setError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -146,7 +153,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
   const [lastSourceText, setLastSourceText] = useState<string | undefined>();
   const [lastActivity, setLastActivity] = useState<StudyActivity | undefined>();
   const [lastArtifactId, setLastArtifactId] = useState<string | undefined>();
-  const lastPracticeAttachment = useRef<StudyAttachment | null>(null);
+  const lastSendOptions = useRef<{ attachment: StudyAttachment | null; focus?: StudyFocusMode; document?: StudyDocumentOptions }>({ attachment: null });
   const [noteId, setNoteId] = useState<string | undefined>();
   const [researchOpen, setResearchOpen] = useState(false);
 
@@ -224,7 +231,8 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
     artifactId?: string,
     connector?: string,
     sendAttachment?: StudyAttachment | null,
-    overrideFocus?: StudyFocusMode
+    overrideFocus?: StudyFocusMode,
+    documentOptions?: StudyDocumentOptions
   ) {
     const activeAttachment = sendAttachment !== undefined ? sendAttachment : attachment;
     const text =
@@ -235,8 +243,8 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
     const practiceCommand = parseStudyPracticeCommand(text);
     if (practiceCommand) connector = undefined;
     const latest = turns.slice(-2).reverse().find(turn => turn.role === "assistant");
-    if (!practiceCommand && !connector && (connectorForPrompt(text) === "canva" || isCanvaFollowUp(text, latest?.study?.toolCalls))) connector = "canva";
-    if (!practiceCommand && !connector && !activeAttachment && !isHierarchyRequest(text) && detectImageIntent(text).isImageRequest) {
+    if (!documentOptions && !practiceCommand && !connector && (connectorForPrompt(text) === "canva" || isCanvaFollowUp(text, latest?.study?.toolCalls))) connector = "canva";
+    if (!documentOptions && !practiceCommand && !connector && !activeAttachment && !isHierarchyRequest(text) && detectImageIntent(text).isImageRequest) {
       setTurns(previous => [...previous, { id: crypto.randomUUID(), role: "user", content: text, sources: [] }]);
       setImagePrompt(text);
       return;
@@ -250,7 +258,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
     setLastSourceText(sourceText);
     setLastActivity(activity);
     setLastArtifactId(artifactId);
-    lastPracticeAttachment.current = practiceCommand ? activeAttachment : null;
+    lastSendOptions.current = { attachment: activeAttachment, focus: overrideFocus, document: documentOptions };
     setPending(null);
     setAttachment(null);
     clearStudyPending();
@@ -273,6 +281,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
         speedMode,
         studyFocus: overrideFocus,
         sourceText,
+        documentOptions,
         activity,
         artifactId,
         attachment: activeAttachment ?? null,
@@ -285,6 +294,8 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
           study: { toolCalls: response.toolCalls, title: response.title, document: response.document, artifactId: response.artifactId, browser: response.browser, computerUse: response.computerUse, files: response.files, fileErrors: response.fileErrors, images: response.images, interaction: response.interaction ?? { steps: [], suggestions: [] } },
         }]);
         if (response.artifactId) setArtifact({ id: response.artifactId });
+        const files = studyDocumentFiles(response.files);
+        if (files.length) setDocumentPreview({ title: response.title, files });
       }
     } finally {
       sending.current = false;
@@ -302,7 +313,8 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
       undefined,
       pending.connector,
       pending.attachment ?? null,
-      pending.studyFocus
+      pending.studyFocus,
+      pending.documentOptions
     );
     // A pending handoff is consumed once per mounted conversation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -373,6 +385,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
 
     <ChatSidebar sessions={sessions} activeId={sessionId} onNew={() => router.push("/dashboard-v2?workspace=study")} onSelect={() => {}} onRename={async (id, newTitle) => { await changeSession(id, newTitle); }} onDelete={async id => { await changeSession(id); }} />
     {artifact && <StudyArtifactDialog sessionId={sessionId} artifactId={artifact.id} onClose={() => setArtifact(null)} />}
+    {documentPreview && <StudyDocumentPreview key={documentPreview.files[0].id} sessionId={sessionId} {...documentPreview} onClose={() => setDocumentPreview(null)} />}
     <main className="study-conversation">
     <header className="study-chat-header chat-session-header">
       <V2MobileSidebar sessions={sessions} />
@@ -397,7 +410,10 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
         {displayedTurns.map((turn, index) => {
           const latestRun = turn.id === liveTurnId;
           const live = agent.busy && latestRun;
-          const videos = turn.role === "assistant" ? studySourceVideos(turn.sources, turn.video) : [];
+          const files = turn.study?.files || [];
+          const documents = studyDocumentFiles(files);
+          const documentTurn = Boolean(turn.study?.document);
+          const videos = turn.role === "assistant" && !documentTurn ? studySourceVideos(turn.sources, turn.video) : [];
           const videoCards = <StudyVideoCards videos={videos} clipId={turn.video?.id} />;
           return <Fragment key={turn.id}>
             {latestRun && agent.browserActivity.length > 0 && <StudyBrowserPanel activities={agent.browserActivity} busy={live} />}
@@ -415,15 +431,19 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
               {videos.length > 1 && <div className="study-chat-extras">{videoCards}</div>}
               {live && agent.mindmap !== null && <div className="study-chat-extras"><StudyMindmap nodes={agent.mindmap} busy onExplore={() => {}} /></div>}
               {!live && turn.role === "assistant" && <div className="study-chat-extras">
-                <StudyFileCards sessionId={sessionId} files={turn.study?.files || []} errors={turn.study?.fileErrors || []} />
+                <StudyFileCards sessionId={sessionId} files={files.filter(file => !documents.includes(file))} errors={turn.study?.fileErrors || []} />
+                {documents.length > 0 && <button type="button" className="study-artifact-link"
+                  onClick={() => setDocumentPreview({ title: turn.study?.title || documents[0].name, files: documents })}>
+                  <FolderOpen size={16} aria-hidden="true" /> Buka artefak dokumen
+                </button>}
                 {turn.study?.artifactId && <button type="button" className="study-artifact-link" disabled={agent.busy} onClick={() => setArtifact({ id: turn.study?.artifactId })}>
                   <FolderOpen size={16} aria-hidden="true" /> Buka artefak
                 </button>}
                 {!!turn.study?.interaction.mindmap?.length && <StudyMindmap nodes={turn.study.interaction.mindmap} disabled={agent.busy} onExplore={prompt => void send(prompt)} />}
                 {turn.study && <StudyActivities storageKey={"eureka:study-checklist:" + getUserId() + ":" + sessionId + ":" + turn.content.slice(0, 70)} data={turn.study.interaction} disabled={agent.busy} onSend={prompt => void send(prompt)} />}
-                {!!turn.sources.length&&<WebSources results={turn.sources.map(source=>({url:source.url,title:source.title,description:source.excerpt,domain:new URL(source.url).hostname}))}/>}
-                <TrainingContribution sessionId={sessionId} answer={turn.content}/>
-                <StudyResponseTools
+                {!documentTurn && !!turn.sources.length&&<WebSources results={turn.sources.map(source=>({url:source.url,title:source.title,description:source.excerpt,domain:new URL(source.url).hostname}))}/>}
+                {!documentTurn && <TrainingContribution sessionId={sessionId} answer={turn.content}/>}
+                {!documentTurn && <StudyResponseTools
                   title={turn.study?.title || title}
                   content={turn.content}
                   disabled={agent.busy}
@@ -432,7 +452,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
                   onVoice={() => void openStudyCall(turn, index, false)}
                   onBoard={() => void openStudyCall(turn, index, false, true)}
                   onVideo={() => void openStudyCall(turn, index, true)}
-                />
+                />}
 
               </div>}
             </article>
@@ -442,7 +462,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
         {(agent.error || error) && <div className="study-chat-error" role="alert"><p>{error || agent.error}</p>
           {error && !loaded && <button type="button" onClick={() => { setError(""); setLoadAttempt(n => n + 1); }}>Muat ulang percakapan</button>}
           {lastPrompt && !agent.busy && <button type="button" onClick={() => void send(lastPrompt, lastNote, lastSourceText, lastActivity, lastArtifactId, undefined,
-              parseStudyPracticeCommand(lastPrompt) ? lastPracticeAttachment.current : undefined)}>Coba lagi</button>}
+              lastSendOptions.current.attachment, lastSendOptions.current.focus, lastSendOptions.current.document)}>Coba lagi</button>}
         </div>}
 
       <ImageGenerationOverlay showPrompt={false} open={Boolean(imagePrompt)} prompt={imagePrompt ?? ""} history={turns.map(turn => ({ role: turn.role, content: turn.content }))} onClose={() => setImagePrompt(null)} />
@@ -502,20 +522,29 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
             } },
             { key: "research", name: "Proyek riset", icon: <FolderOpen size={16} />, action: () => setResearchOpen(true) },
             { key: "video", name: "Cari video", icon: <Globe size={16} />, action: () => setDraft("Carikan video pembelajaran tentang ") },
-            { key: "document", name: browserSelected ? "Buat file di komputer" : "Buat PDF / Word", icon: <Download size={16} />, action: () => setDraft("Buatkan PDF yang rapi tentang ") },
+            { key: "document", name: "Buat PDF / Word", icon: <Download size={16} />, action: () => setDocumentSetup({ prompt: draft.trim() }) },
             { key: "mindmap", name: "Peta konsep", icon: <Network size={16} />, action: () => setDraft("Buatkan mindmap interaktif tentang ") },
           ]}
           background="transparent" color="rgb(var(--clay-dark))" menuBackground="rgb(var(--clay-cream))" sparkColor="transparent" width={760} radius={18} maxRows={5} commands={STUDY_PROMPT_COMMANDS} slashAtStart defaultEffort="Seimbang"
           models={[]} efforts={["Kilat", "Seimbang", "Mendalam"]} onEffortChange={effort => setSpeedMode(effort === "Kilat" ? "fast" : effort === "Mendalam" ? "deep" : "normal")}
           onCommandSelect={command => {
+            if (command.name === "/dokumen") {
+              setDocumentSetup({ prompt: draft.replace(/^\/dokumen\s*/i, "").replace(/^\/\w*$/, "") });
+              return true;
+            }
             if (command.name !== "/kuis") return false;
             setQuizSetup(true);
             return true;
           }}
           onSend={(prompt, options) => {
             const command = parseStudyPracticeCommand(prompt);
+            const defaults = !options.connector && !connectorForPrompt(prompt) ? requestedStudyDocument(prompt) : null;
+            if (defaults) {
+              setDocumentSetup({ prompt: prompt.replace(/^\/dokumen\s*/i, ""), defaults });
+              return false;
+            }
             if (!command && /^\/[\w-]*$/.test(prompt)) {
-              setError("Pilih /kuis atau /flashcard dari menu alat.");
+              setError("Pilih /kuis, /flashcard, atau /dokumen dari menu alat.");
               return false;
             }
             if (/^\/(?:kuis|quiz)$/i.test(prompt.trim())) {
@@ -530,6 +559,12 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
           }} onStop={agent.stop}
           voiceSlot={<SpeechInput userId={getUserId()} disabled={!loaded || agent.busy} onText={text => setDraft(previous => (previous + " " + text).trim())} onError={setMicError} />}
         />
+        {documentSetup && <StudyDocumentSetup {...documentSetup} hasMaterial={hasPracticeMaterial} onClose={() => setDocumentSetup(null)}
+          onSubmit={(prompt, options) => {
+            setDocumentSetup(null);
+            setDraft("");
+            void send(prompt, noteId, undefined, undefined, undefined, undefined, undefined, undefined, options);
+          }} />}
         {quizSetup && <StudyQuizSetup needsTopic={!hasPracticeMaterial} onClose={() => setQuizSetup(false)}
           onSubmit={(count, topic) => {
             setQuizSetup(false);

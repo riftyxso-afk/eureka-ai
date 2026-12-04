@@ -31,7 +31,9 @@ interface NotificationInput {
   link?: string;
 }
 
-function mapRow(row: any): AppNotification {
+type NotificationRow = { id: string; user_id: string; type: NotificationType; title: string; message: string; link: string | null; read: boolean; created_at: string };
+
+function mapRow(row: NotificationRow): AppNotification {
   return {
     id: row.id,
     userId: row.user_id,
@@ -85,14 +87,14 @@ export async function listNotifications(
 
 export async function countUnread(userId: string): Promise<number> {
   const client = db();
-  const { data, error } = await client
+  const { count, error } = await client
     .from("notifications")
-    .select("id")
+    .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
     .eq("read", false);
 
   if (error) throw error;
-  return (data ?? []).length;
+  return count ?? 0;
 }
 
 /** Tandai dibaca: semua bila ids kosong, atau hanya id yang dipilih. */

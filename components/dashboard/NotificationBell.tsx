@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
 import { useRouter } from "next/navigation";
 import {
@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { getUserId } from "@/lib/identity";
+import { ensurePushSetup } from "@/lib/push";
 import type { NotificationType } from "@/lib/notifications-store";
 
 interface NotificationItem {
@@ -57,26 +58,36 @@ export const NotificationBell = () => {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [canEnablePush, setCanEnablePush] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
       const userId = getUserId();
       const res = await apiFetch(`/api/notifications?userId=${encodeURIComponent(userId)}`);
-      if (!res.ok) return;
+      if (!res.ok) throw new Error();
       const data = await res.json();
       setItems(data.notifications ?? []);
       setUnread(data.unreadCount ?? 0);
+      setLoadError("");
     } catch {
-      // biarkan
+      setLoadError("Notifikasi belum bisa dimuat.");
     }
-  };
+  }, []);
 
   useEffect(() => {
-    load();
-    const timer = setInterval(load, POLL_MS);
-    return () => clearInterval(timer);
-  }, []);
+    const refresh = () => { if (!document.hidden) void load(); };
+    refresh();
+    const timer = setInterval(refresh, POLL_MS);
+    window.addEventListener("note-ready", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("note-ready", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [load]);
 
   useEffect(() => {
     if (!open) return;
@@ -89,28 +100,46 @@ export const NotificationBell = () => {
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
 
-  const markAllRead = async () => {
+  const markRead = async (ids?: string[]) => {
     try {
       const userId = getUserId();
-      await apiFetch("/api/notifications", {
+      const response = await apiFetch("/api/notifications", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "mark_read", userId }),
+        body: JSON.stringify({ action: "mark_read", userId, ids }),
       });
-      setUnread(0);
-      setItems((prev) => prev.map((n) => ({ ...n, read: true })));
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      setUnread(data.unreadCount);
+      setItems(previous => previous.map(item => (!ids || ids.includes(item.id)) ? { ...item, read: true } : item));
     } catch {
-      // biarkan
+      setLoadError("Status dibaca belum tersimpan. Coba lagi.");
     }
   };
 
   const handleOpen = () => {
     setOpen((o) => !o);
-    if (!open && unread > 0) markAllRead();
+    if (!open) {
+      void load();
+      setCanEnablePush(Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) &&
+        "Notification" in window && "PushManager" in window && "serviceWorker" in navigator &&
+        Notification.permission === "default");
+    }
+  };
+  const enablePush = async () => {
+    setCanEnablePush(false);
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission === "granted") await ensurePushSetup(getUserId());
+      else setCanEnablePush(permission === "default");
+    } catch {
+      setCanEnablePush(true);
+    }
   };
 
   const handleItemClick = (n: NotificationItem) => {
-    if (n.link) router.push(n.link);
+    if (!n.read) void markRead([n.id]);
+    if (n.link && /^\/(?![\\/])/.test(n.link)) router.push(n.link);
     setOpen(false);
   };
 
@@ -119,6 +148,7 @@ export const NotificationBell = () => {
       <button
         onClick={handleOpen}
         aria-label="Notifikasi"
+        aria-expanded={open}
         className="relative flex h-11 w-11 items-center justify-center rounded-full bg-clay-cream shadow-clay-sm transition-all duration-75 hover:-translate-y-0.5 active:translate-y-1"
       >
         <Bell size={20} className="text-clay-dark" />
@@ -136,7 +166,7 @@ export const NotificationBell = () => {
               Notifikasi {unread > 0 && `· ${unread} baru`}
             </p>
             <button
-              onClick={markAllRead}
+              onClick={() => void markRead()}
               disabled={unread === 0}
               className="inline-flex items-center gap-1 text-[11px] font-extrabold text-clay-primary disabled:opacity-50"
             >
@@ -146,7 +176,11 @@ export const NotificationBell = () => {
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto sm:max-h-[340px]">
-            {items.length === 0 ? (
+            {canEnablePush && <button type="button" onClick={() => void enablePush()} className="min-h-11 w-full border-b border-clay-shadow/20 px-4 text-left text-xs font-bold text-clay-primary">
+              Aktifkan notifikasi perangkat
+            </button>}
+            {loadError && <div className="px-4 py-3 text-xs" role="status">{loadError} <button type="button" className="underline" onClick={() => void load()}>Coba lagi</button></div>}
+            {items.length === 0 && !loadError ? (
               <div className="flex flex-col items-center px-4 py-10 text-center">
                 <Bell size={24} className="text-clay-muted" />
                 <p className="mt-3 text-sm font-bold text-clay-muted">

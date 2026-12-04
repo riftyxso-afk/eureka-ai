@@ -35,6 +35,7 @@ export function useStudyAgent() {
       speedMode?: "fast" | "normal" | "deep";
       studyFocus?: import("@/lib/assistant/prepareStudyAttachment").StudyFocusMode;
       sourceText?: string;
+      documentOptions?: import("@/lib/study-document-options").StudyDocumentOptions;
       activity?: import("@/lib/study-intent").StudyActivity;
       attachment?: import("@/lib/assistant/prepareStudyAttachment").StudyAttachment | null;
     } = {}

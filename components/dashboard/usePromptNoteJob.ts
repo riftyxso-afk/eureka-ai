@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch, apiEventSource, getClientLocale } from "@/lib/apiClient";
 import { getUserId } from "@/lib/identity";
 import { detectNoteIntent } from "@/lib/assistant/noteIntent";
-import { addActiveJobId, removeActiveJobId } from "@/context/JobWatcherContext";
+import { addActiveJobId, completeNoteJob, removeActiveJobId } from "@/context/JobWatcherContext";
+import { ensurePushSetup } from "@/lib/push";
 import { useNoteSteps, type NoteProgressEvent } from "@/components/note/useNoteSteps";
 import type { NoteCreatePrefs } from "@/components/note/NoteCreateWizard";
 
@@ -48,7 +49,9 @@ export function usePromptNoteJob() {
         });
         form.set("sources", JSON.stringify(sources));
       } else form.set("sources", JSON.stringify(intent.url ? [{ type: intent.isYoutube ? "youtube" : "web", url: intent.url }] : [{ type: "prompt", prompt: intent.topic }]));
-      form.set("userId", getUserId()); form.set("sessionId", sessionId);
+      const userId = getUserId();
+      void ensurePushSetup(userId);
+      form.set("userId", userId); form.set("sessionId", sessionId);
       form.set("chapterCount", String(prefs.chapterCount)); form.set("generationMode", prefs.generationMode);
       form.set("studyMode", prefs.studyMode); form.set("noteType", prefs.noteType);
       form.set("bahasa", getClientLocale() === "en" ? "English" : "Bahasa Indonesia");
@@ -74,12 +77,12 @@ export function usePromptNoteJob() {
           if (next.status === "error") { removeActiveJobId(result.jobId); fail(next.error || "Catatan gagal diproses."); return; }
           setConnection("");
           if (next.status === "done" && next.noteId) {
-            active.current = false; stop.current(); removeActiveJobId(result.jobId);
+            active.current = false; stop.current();
             setJob(current => current && ({ ...current, status: "done", percent: 100, message: "Catatan siap dipelajari", noteId: next.noteId }));
             if (files.length) {
               try { localStorage.setItem(`eureka:v2:sources:${getUserId()}:${next.noteId}`, JSON.stringify(files.map(file => ({ name: file.name, size: file.size, type: file.type })))); } catch { /* Source labels are optional on this device. */ }
             }
-            window.dispatchEvent(new CustomEvent("note-ready"));
+            completeNoteJob({ jobId: result.jobId, noteId: next.noteId, noteTitle: next.noteTitle });
           } else setJob(current => mergeProgress(current, next));
         } catch { if (mounted.current && !controller.signal.aborted) setConnection("Menghubungkan ulang. Proses tetap berjalan di server."); }
         finally { polling = false; }

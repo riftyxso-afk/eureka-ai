@@ -32,9 +32,8 @@ import type { Note } from "@/lib/types";
 import type { Subject } from "@/lib/subjects";
 import { getUserId } from "@/lib/identity";
 import { emojiToIcon } from "@/lib/emojiIcon";
-import { playCompletionSound } from "@/lib/notifySound";
 import { ensurePushSetup } from "@/lib/push";
-import { addActiveJobId, removeActiveJobId } from "@/context/JobWatcherContext";
+import { addActiveJobId, completeNoteJob, removeActiveJobId } from "@/context/JobWatcherContext";
 import { recordFirstNote, trackFirstNoteJob } from "@/lib/firstNoteGuide";
 import { useI18n } from "@/context/LocaleContext";
 import { useNoteSteps, type NoteStep } from "@/components/note/useNoteSteps";
@@ -572,17 +571,18 @@ export const CreateNoteModal = ({
       const nres = await apiFetch(`/api/notes/${job.noteId}`);
       const ndata = await nres.json();
       if (nres.ok && ndata.note) {
-        removeActiveJobId(jobId);
+        completeNoteJob({ jobId, noteId: job.noteId, noteTitle: job.noteTitle ?? ndata.note.title });
         stopPolling();
-        playCompletionSound();
         progressPercentRef.current = 100;
         setProgressPercent(100);
         setProgressMessage("Selesai!");
         if (guided) recordFirstNote(ndata.note.id, jobId);
         setPendingNote(ndata.note as Note);
+      } else {
+        doneHandledRef.current = false;
       }
     } catch {
-      // Biarkan watcher memantau dan memberi tahu lewat notifikasi.
+      doneHandledRef.current = false;
     }
   };
 
