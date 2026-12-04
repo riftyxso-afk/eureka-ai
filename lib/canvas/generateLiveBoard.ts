@@ -108,6 +108,7 @@ export async function generateLiveBoard(
   const cleanQuestion = (input.question || "").trim().slice(0, 400);
 
   if (!cleanNarration || !hasAiKey()) {
+    if (input.mode === "call") throw new Error("Materi atau model sketsa tidak tersedia");
     return buildFallbackBoard(cleanTitle || cleanQuestion || "Sketsa Konsep", cleanNarration);
   }
 
@@ -124,7 +125,8 @@ Topik/Pertanyaan siswa: ${cleanQuestion || cleanTitle || "Penjelasan langsung"}
 Penjelasan yang sedang diucapkan AI:
 ${cleanNarration}
 
-Buat 3–5 steps diagram papan tulis yang langsung memvisualisasikan apa yang sedang dijelaskan AI agar siswa langsung paham.`;
+Buat 3–5 tahap yang membangun satu diagram secara bertahap. Gunakan bentuk yang mewakili benda, arah, skala, atau hubungan dalam penjelasan. Pakai tata letak seperti sketsa buku pelajaran dengan ruang kosong yang cukup.
+Pilih maksimal dua warna aksen yang konsisten untuk membedakan peran. Gunakan label pendek dan letakkan di dekat bentuknya tanpa menutup garis. Jangan menyalin paragraf, menyusun kotak "Poin 1/2/3", atau menambahkan data dan contoh yang tidak disebutkan. Bila membandingkan dua keadaan, gambarkan keduanya pada skala yang sama dan beri label pembeda.`;
 
   try {
     const parsed = await aiChatJson<unknown>(
@@ -155,9 +157,10 @@ Buat 3–5 steps diagram papan tulis yang langsung memvisualisasikan apa yang se
     );
     if (sanitized) return sanitized;
   } catch (err) {
-    if (signal?.aborted) throw err;
+    if (signal?.aborted || input.mode === "call") throw err;
     console.warn("[liveBoard] fallback to structured diagram:", err instanceof Error ? err.message : err);
   }
 
+  if (input.mode === "call") throw new Error("Diagram sketsa tidak valid");
   return buildFallbackBoard(cleanTitle || cleanQuestion || "Sketsa Konsep", cleanNarration);
 }

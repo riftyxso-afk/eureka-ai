@@ -41,7 +41,9 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
   const [draft, setDraft] = useState("");
   const [settings, setSettings] = useState(false);
   const [captions, setCaptions] = useState(true);
-  const [boardEnabled, setBoardEnabled] = useState(true);
+  const [boardEnabled, setBoardEnabled] = useState(false);
+  const [boardFailed, setBoardFailed] = useState(false);
+  const [boardAttempt, setBoardAttempt] = useState(0);
   const [boardScene, setBoardScene] = useState<LiveBoardScene | null>(null);
   const [boardLoading, setBoardLoading] = useState(false);
   const lastBoardKey = useRef("");
@@ -51,7 +53,7 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
   const [videoEnabled, setVideoEnabled] = useState(false);
   const canUseVideo = provider === "lala" && !waiting && phase !== "idle";
   const videoCall = videoEnabled && canUseVideo;
-  const showLiveBoard = boardEnabled && !videoCall && Boolean(boardScene || boardLoading);
+  const showLiveBoard = boardEnabled && !videoCall && Boolean(boardScene || boardLoading || boardFailed);
   const workspaceVisible = Boolean(deleteTitle || workspaceLoading || workspaceLinks.length || error);
   const name = provider === "lala" ? "Lala" : "Momo";
   const status = phase === "idle" ? `Bicara dengan ${name}`
@@ -76,7 +78,18 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
     return () => controller.abort();
   }, []);
 
-  // Gambar sketsa papan tulis realtime saat AI mulai menjelaskan konsep lewat suara
+  function changeBoard(enabled: boolean) {
+    if (!enabled) {
+      boardAbort.current?.abort();
+      lastBoardKey.current = "";
+      setBoardLoading(false);
+      setBoardFailed(false);
+      setBoardScene(null);
+    }
+    setBoardEnabled(enabled);
+  }
+
+  // Susun sketsa setelah pengguna membuka papan dan ada materi untuk digambar.
   useEffect(() => {
     if (!boardEnabled || !provider || videoCall) return;
     const latestTurn = turns[turns.length - 1];
@@ -87,11 +100,11 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
     const candidateQuestion =
       activeReply.length >= 42 ? activeQuestion : (latestTurn?.question?.trim() ?? "");
 
-    if (candidateAnswer.length < 42) return;
-    if (candidateAnswer.length < 75 && TRIVIAL_UTTERANCE.test(candidateAnswer)) return;
+    if (candidateAnswer.length < 90) return;
+    if (!candidateQuestion && candidateAnswer.length < 180 && TRIVIAL_UTTERANCE.test(candidateAnswer)) return;
 
     // Kunci berdasarkan awal jawaban agar tidak spam saat streaming token demi token
-    const key = `${candidateQuestion.slice(0, 60)}::${candidateAnswer.slice(0, 90)}`;
+    const key = `${candidateQuestion.slice(0, 60)}::${candidateAnswer.slice(0, 64)}`;
     if (key === lastBoardKey.current) return;
 
     const timer = window.setTimeout(() => {
@@ -101,6 +114,7 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
       const controller = new AbortController();
       boardAbort.current = controller;
       setBoardLoading(true);
+      setBoardFailed(false);
       void apiFetch("/api/call", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -114,16 +128,18 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
       })
         .then(async (res) => (res.ok ? ((await res.json()) as { board?: LiveBoardScene }).board ?? null : null))
         .then((nextBoard) => {
-          if (!controller.signal.aborted && nextBoard) setBoardScene(nextBoard);
+          if (controller.signal.aborted) return;
+          if (nextBoard) setBoardScene(nextBoard);
+          else setBoardFailed(true);
         })
-        .catch(() => {})
+        .catch(() => { if (!controller.signal.aborted) setBoardFailed(true); })
         .finally(() => {
           if (!controller.signal.aborted) setBoardLoading(false);
         });
     }, phase === "speaking" ? 550 : 220);
 
     return () => window.clearTimeout(timer);
-  }, [boardEnabled, provider, videoCall, reply, transcript, turns, phase, studyContext]);
+  }, [boardAttempt, boardEnabled, provider, videoCall, reply, transcript, turns, phase, studyContext]);
 
   useEffect(() => () => { boardAbort.current?.abort(); }, []);
 
@@ -201,7 +217,7 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
             aria-label={boardEnabled ? "Sembunyikan papan gambar AI" : "Aktifkan papan gambar AI"}
             aria-pressed={boardEnabled}
             title="Papan gambar realtime AI"
-            onClick={() => setBoardEnabled((v) => !v)}
+            onClick={() => changeBoard(!boardEnabled)}
           >
             <PenTool size={17} aria-hidden="true" />
           </button>
@@ -213,7 +229,7 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
       </div>
       {settings && <div className="momo-call-settings-panel" id="momo-call-settings-panel">
         <label><input type="checkbox" checked={captions} onChange={event => setCaptions(event.target.checked)} /> Tampilkan transkrip</label>
-        <label><input type="checkbox" checked={boardEnabled} onChange={event => setBoardEnabled(event.target.checked)} /> Papan gambar realtime AI</label>
+        <label><input type="checkbox" checked={boardEnabled} onChange={event => changeBoard(event.target.checked)} /> Papan gambar realtime AI</label>
       </div>}
     </header>
     {videoCall ? <LalaCallVideo status={status} caption={captions ? reply : ""} phase={phase}
@@ -225,17 +241,6 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
         followThread.current = el.scrollHeight - el.scrollTop - el.clientHeight < 56;
       } : undefined}
       data-workspace={Boolean(deleteTitle || workspaceLoading || workspaceLinks.length)}>
-      {showLiveBoard && (
-        <div className="momo-call-board">
-          <AiLiveCanvas
-            scene={boardScene}
-            loading={boardLoading}
-            compact
-            autoDurationMs={5800}
-            loadingLabel={`${name} sedang menggambar penjelasan di papan…`}
-          />
-        </div>
-      )}
       {studyVideo && <StudyClipPlayer video={studyVideo} quiet />}
       {chat && captions && !videoCall && <>
         {turns.map((turn, index) => <div className="momo-call-turn" key={index}>
@@ -247,6 +252,20 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
           {reply && <p className="momo-call-response" aria-label={name}>{reply}</p>}
         </div>}
       </>}
+      {showLiveBoard && <div className="momo-call-board">
+        {boardLoading && <div className="momo-call-work-progress" role="status">
+          <span className="momo-call-work-spinner" aria-hidden="true" />
+          <span>Menyiapkan sketsa…</span>
+        </div>}
+        {boardFailed && <div className="momo-call-work-progress">
+          <span role="status">Sketsa belum bisa dibuat.</span>
+          <button type="button" className="momo-call-board-retry" onClick={() => {
+            lastBoardKey.current = "";
+            setBoardAttempt(attempt => attempt + 1);
+          }}>Coba lagi</button>
+        </div>}
+        {boardScene && <AiLiveCanvas scene={boardScene} compact autoDurationMs={5800} />}
+      </div>}
       {deleteTitle && <div className="momo-call-confirm" role="group" aria-label="Konfirmasi hapus catatan">
         <p>Hapus catatan <strong>{deleteTitle}</strong>?</p>
         <div>

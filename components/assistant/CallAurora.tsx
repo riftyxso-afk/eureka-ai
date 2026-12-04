@@ -21,14 +21,14 @@ export default function CallAurora({ phase, level }: { phase: string; level: () 
     }
 
     function animate(now: number) {
-      const target = level();
+      const target = Math.max(0, Math.min(1, level()));
       const elapsed = Math.min(64, now - previousTime);
       previousTime = now;
-      const responseTime = target > energy ? 65 : 180;
+      const responseTime = target > energy ? 160 : 360;
       energy += (target - energy) * (1 - Math.exp(-elapsed / responseTime));
       if (element) {
-        element.style.opacity = (0.34 + energy * 0.62).toFixed(3);
-        element.style.transform = `translate3d(${energy * -3}%, ${energy * -4}%, 0) scale(${1 + energy * 0.18}) rotate(${energy * 5}deg)`;
+        element.style.opacity = (0.34 + energy * 0.34).toFixed(3);
+        element.style.transform = `translate3d(${energy * -1.5}%, ${energy * -2}%, 0) scale(${1 + energy * 0.08}) rotate(${energy * 2}deg)`;
       }
       frame = requestAnimationFrame(animate);
     }

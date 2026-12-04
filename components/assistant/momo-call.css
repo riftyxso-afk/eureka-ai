@@ -270,7 +270,7 @@
   .momo-call button { transition: none; }
 }
 
-/* The chat variant keeps voice and text in a single full-screen conversation. */
+/* Keep the transcript and voice controls in the same conversation. */
 .momo-call.is-chat-call[open] {
   --call-bg: #fcfcfd;
   --call-control: #eceef1;
@@ -278,7 +278,7 @@
   inset: 0;
   width: 100%;
   height: 100dvh;
-  margin: 0;
+  margin: auto;
   border-radius: 0;
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   grid-template-columns: minmax(0, 1fr);
@@ -290,7 +290,12 @@
   --call-control: #202226;
   --call-hover: #30333a;
 }
-.is-chat-call .momo-call-header { padding-bottom: 8px; }
+.is-chat-call .momo-call-header {
+  width: min(100%, 880px);
+  justify-self: center;
+  padding-bottom: 8px;
+}
+.is-chat-call .momo-call-text { scrollbar-width: thin; overscroll-behavior: contain; }
 .is-chat-call .momo-call-text {
   grid-row: 2;
   display: block;
@@ -349,9 +354,18 @@
 .momo-call-header-actions { display: inline-flex; align-items: center; gap: 6px; }
 .momo-call-settings.is-active { background: var(--call-hover); color: #7540cf; }
 .dark .momo-call-settings.is-active { color: #c4b5fd; }
-.momo-call.has-live-board[open] {
+.momo-call.has-live-board[open]:not(.is-chat-call) {
   width: min(100% - 24px, 680px);
   height: min(100dvh - 32px, 820px);
   grid-template-rows: auto auto minmax(220px, 1fr) auto;
 }
 .momo-call-board { width: 100%; margin-bottom: 10px; }
+
+.momo-call-board-retry {
+  min-height: 36px;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--call-ink);
+  background: var(--call-control);
+}

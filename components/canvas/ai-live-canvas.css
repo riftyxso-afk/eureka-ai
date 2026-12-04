@@ -1,7 +1,11 @@
 .alc-wrap {
+  --alc-accent: #7540cf;
+  --alc-quiet: #605874;
+  --alc-track: #e8e2f1;
+  container-type: inline-size;
   display: grid;
-  gap: 8px;
-  padding: 10px 12px 12px;
+  gap: 12px;
+  padding: 12px;
   border: 1px solid var(--v2-line, rgba(128, 128, 128, 0.22));
   border-radius: 14px;
   background: var(--v2-bg, #ffffff);
@@ -10,7 +14,10 @@
 }
 
 .dark .alc-wrap {
-  background: #17171f;
+  --alc-accent: #c4b5fd;
+  --alc-quiet: #c3bccf;
+  --alc-track: #393441;
+  background: #191920;
   border-color: rgba(255, 255, 255, 0.12);
   color: #f1f5f9;
 }
@@ -34,7 +41,7 @@
   min-width: 0;
   font-size: 12px;
   font-weight: 700;
-  color: var(--v2-accent, #7540cf);
+  color: var(--alc-accent);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -56,11 +63,11 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-width: 28px;
-  height: 28px;
+  min-width: 36px;
+  min-height: 36px;
   padding: 0 7px;
   border: 1px solid var(--v2-line, rgba(128, 128, 128, 0.25));
-  border-radius: 7px;
+  border-radius: 9px;
   background: transparent;
   color: inherit;
   font-size: 11px;
@@ -69,8 +76,8 @@
 }
 
 .alc-btn:hover {
-  border-color: var(--v2-accent, #7540cf);
-  color: var(--v2-accent, #7540cf);
+  border-color: var(--alc-accent);
+  color: var(--alc-accent);
 }
 
 .alc-stage {
@@ -80,11 +87,11 @@
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--v2-line, rgba(128, 128, 128, 0.16));
-  background: #fdfcff;
+  background: #faf9fd;
 }
 
 .dark .alc-stage {
-  background: #17171f;
+  background: #1d1e25;
   border-color: rgba(255, 255, 255, 0.08);
 }
 
@@ -94,17 +101,32 @@
   height: 100%;
 }
 
-.alc-skeleton {
+.alc-wrap[data-loading="true"] .alc-stage { display: none; }
+
+.alc-btn:disabled { opacity: .5; cursor: default; }
+.alc-btn:focus-visible { outline: 2px solid var(--alc-accent); outline-offset: 2px; }
+
+.alc-footer { display: grid; gap: 8px; }
+.alc-steps { display: flex; gap: 5px; }
+.alc-steps span { flex: 1; height: 3px; border-radius: 3px; background: var(--alc-track); }
+.alc-steps span[data-active="true"] { background: var(--alc-accent); }
+.alc-caption {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  height: 100%;
-  padding: 16px;
-  text-align: center;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--v2-muted, #64748b);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--alc-quiet);
+}
+.alc-step-count { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--alc-accent); }
+
+@container (max-width: 340px) {
+  .alc-bar { flex-wrap: wrap; }
+  .alc-actions { margin-inline-start: auto; }
+}
+
+@media (pointer: coarse) {
+  .alc-btn { min-width: 44px; min-height: 44px; }
 }

@@ -573,13 +573,13 @@ function renderSceneToCanvas(
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   // Latar papan tulis bersih (kertas lembut di light, papan gelap di dark)
-  ctx.fillStyle = dark ? "#17171f" : "#fdfcff";
+  ctx.fillStyle = dark ? "#1d1e25" : "#faf9fd";
   ctx.fillRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
 
   // Dot-grid halus khas papan belajar
   ctx.fillStyle = dark ? "rgba(255,255,255,0.06)" : "rgba(109,40,217,0.08)";
   for (let gx = 24; gx < BOARD_WIDTH; gx += 28) {
-    for (let gy = 24; gy < BOARD_HEIGHT; gy += 28) {
+    for (let gy = 80; gy < BOARD_HEIGHT; gy += 28) {
       ctx.fillRect(gx, gy, 1.5, 1.5);
     }
   }
@@ -588,7 +588,7 @@ function renderSceneToCanvas(
 
   // Header judul papan
   ctx.fillStyle = palette.ink.text;
-  ctx.font = "800 18px system-ui, -apple-system, sans-serif";
+  ctx.font = "700 20px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillText(scene.title, 24, 16, BOARD_WIDTH - 48);
@@ -709,11 +709,9 @@ export default function AiLiveCanvas({
     renderSceneToCanvas(canvas, scene, effectiveProgress, dark);
   }, [scene, effectiveProgress, dark]);
 
-  const activeCaption = scene
-    ? [...scene.steps]
-        .reverse()
-        .find((s) => effectiveProgress >= s.at && s.caption)?.caption ?? scene.subtitle
-    : undefined;
+  const activeStep = scene ? scene.steps.filter(step => effectiveProgress >= step.at).length - 1 : -1;
+  const activeCaption = scene?.steps[activeStep]?.caption || scene?.subtitle;
+  const isPlaying = Boolean(scene && !showAll && effectiveProgress < 1);
 
   const downloadPng = () => {
     const canvas = canvasRef.current;
@@ -733,26 +731,25 @@ export default function AiLiveCanvas({
   if (!scene && !loading) return null;
 
   return (
-    <div className={`alc-wrap${compact ? " is-compact" : ""}`} aria-label="Papan gambar AI realtime">
+    <div className={`alc-wrap${compact ? " is-compact" : ""}`} data-loading={!scene && loading} aria-label="Papan gambar AI realtime">
       <div className="alc-bar">
-        <span className="alc-badge">
+        <span className="alc-badge" role={!scene && loading ? "status" : undefined}>
           <PenTool size={13} aria-hidden="true" />
-          {loading ? loadingLabel : activeCaption || "Papan gambar AI realtime"}
+          {scene ? "Papan gambar" : loadingLabel}
         </span>
         {scene && (
           <div className="alc-actions">
-            {isSynced && (
-              <button
-                type="button"
-                className="alc-btn"
-                onClick={() => {
-                  setReplayNonce(0);
-                  setShowAll((v) => !v);
-                }}
-              >
-                {showAll ? "Ikuti audio" : "Lihat utuh"}
-              </button>
-            )}
+            <button
+              type="button"
+              className="alc-btn alc-view"
+              disabled={!isSynced && !isPlaying}
+              onClick={() => {
+                setReplayNonce(0);
+                setShowAll(isSynced ? !showAll : true);
+              }}
+            >
+              {isSynced && showAll ? "Ikuti audio" : "Lihat utuh"}
+            </button>
             <button
               type="button"
               className="alc-btn"
@@ -785,14 +782,22 @@ export default function AiLiveCanvas({
             width={BOARD_WIDTH}
             height={BOARD_HEIGHT}
             className="alc-canvas"
+            role="img"
+            aria-label={scene.title}
           />
-        ) : (
-          <div className="alc-skeleton" role="status">
-            <PenTool size={18} aria-hidden="true" />
-            <span>{loadingLabel}</span>
-          </div>
-        )}
+        ) : null}
       </div>
+      {scene && <div className="alc-footer">
+        <div className="alc-steps" aria-hidden="true">
+          {scene.steps.map((_, index) => (
+            <span key={index} data-active={index <= activeStep} />
+          ))}
+        </div>
+        <p className="alc-caption">
+          <span className="alc-step-count">Tahap {Math.max(1, activeStep + 1)}/{scene.steps.length}</span>
+          {activeCaption && <span>{activeCaption}</span>}
+        </p>
+      </div>}
     </div>
   );
 }
