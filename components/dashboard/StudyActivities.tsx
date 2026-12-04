@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronLeft, ChevronRight, Layers, RotateCcw } from "lucide-react";
 import { useId, useState } from "react";
 import { SakugaButton, SakugaCheckbox } from "@/components/ui/sakuga";
 import MarkdownView from "@/components/asisten/MarkdownView";
@@ -53,6 +54,41 @@ function Essay({ question, disabled, onSend }: ActivityProps & { question: NonNu
   </section>;
 }
 
+function Flashcards({ cards }: { cards: NonNullable<StudyInteraction["flashcards"]> }) {
+  const label = useId();
+  const contentId = useId();
+  const [index, setIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const card = cards[index];
+
+  function changeCard(next: number) {
+    setIndex(next);
+    setFlipped(false);
+  }
+
+  return <section className="study-chat-flashcards" aria-labelledby={label}>
+    <header className="study-flashcard-toolbar">
+      <h3 id={label}><Layers size={16} aria-hidden="true" /> Flashcard</h3>
+      <span aria-label={`Kartu ${index + 1} dari ${cards.length}`}>{index + 1}/{cards.length}</span>
+    </header>
+    <div className="study-flashcard-face" id={contentId} aria-live="polite">
+      <div className="study-flashcard-copy" key={`${index}:${flipped}`}>
+        <small>{flipped ? "Jawaban" : "Pertanyaan"}</small>
+        <MarkdownView content={flipped ? card.back : card.front} />
+      </div>
+    </div>
+    <div className="study-flashcard-controls">
+      {cards.length > 1 && <button type="button" disabled={index === 0} aria-label="Kartu sebelumnya"
+        onClick={() => changeCard(index - 1)}><ChevronLeft size={18} aria-hidden="true" /></button>}
+      <button type="button" aria-controls={contentId} onClick={() => setFlipped(value => !value)}>
+        <RotateCcw size={15} aria-hidden="true" /> {flipped ? "Lihat pertanyaan" : "Balik kartu"}
+      </button>
+      {cards.length > 1 && <button type="button" disabled={index + 1 === cards.length} aria-label="Kartu berikutnya"
+        onClick={() => changeCard(index + 1)}><ChevronRight size={18} aria-hidden="true" /></button>}
+    </div>
+  </section>;
+}
+
 export default function StudyActivities({ data, disabled, onSend, storageKey }: ActivityProps & {
   data: StudyInteraction;
   storageKey: string;
@@ -80,5 +116,6 @@ export default function StudyActivities({ data, disabled, onSend, storageKey }: 
     </details>}
     {questions.map((question, index) => <Quiz key={index} question={question} disabled={disabled} onSend={onSend} />)}
     {data.essays?.map((question, index) => <Essay key={index} question={question} disabled={disabled} onSend={onSend} />)}
+    {!!data.flashcards?.length && <Flashcards cards={data.flashcards} />}
   </div>;
 }

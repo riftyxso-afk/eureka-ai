@@ -131,6 +131,7 @@ export default function PromptBar({
   onSourceSelect,
   sources = DEFAULT_SOURCES,
   commands = DEFAULT_COMMANDS,
+  slashAtStart = false,
   models = DEFAULT_MODELS,
   defaultModel = '',
   efforts = DEFAULT_EFFORTS,
@@ -199,7 +200,11 @@ export default function PromptBar({
 
   const model = models.find(m => m.key === modelKey && !m.disabled) ?? models[0];
   const token = dismissed ? null : parseToken(draft);
-  const open = connectorOpen ? 'connectors' : plusOpen ? 'at' : (token?.kind ?? (modelOpen ? 'model' : effortOpen ? 'effort' : null));
+  const hideSlash = token?.kind === 'slash' && (
+    !commands.length || disabled || busy || (slashAtStart && draft.slice(0, token.start).trim())
+  );
+  const tokenMenu = hideSlash ? null : token?.kind;
+  const open = connectorOpen ? 'connectors' : plusOpen ? 'at' : (tokenMenu ?? (modelOpen ? 'model' : effortOpen ? 'effort' : null));
   useLayoutEffect(() => {
     if (open !== 'model' || !menuRef.current) {
       onModelMenuHeightChange?.(0);
@@ -217,7 +222,8 @@ export default function PromptBar({
   const list = open === 'at'
     ? menuSources.filter(source => (plusOpen || !source.action) && source.name.toLowerCase().includes(query))
     : open === 'slash'
-      ? commands.filter(command => command.name.replace(/^\//, '').toLowerCase().startsWith(query))
+      ? commands.filter(command =>
+        [command.name, ...(command.aliases ?? [])].some(name => name.replace(/^\//, '').toLowerCase().startsWith(query)))
       : open === 'model' ? models : [];
   const cursor = Math.min(active, Math.max(0, list.length - 1));
   const canSend = !disabled && (draft.trim().length > 0 || attachments.length > 0 || hasExternalAttachment);
@@ -451,7 +457,8 @@ export default function PromptBar({
 
   const send = () => {
     if (!canSend || busy) return;
-    latest.current.onSend?.(draft.trim(), { attachments, model, effort: level, connector: selectedConnector || connectorForPrompt(draft) });
+    const accepted = latest.current.onSend?.(draft.trim(), { attachments, model, effort: level, connector: selectedConnector || connectorForPrompt(draft) });
+    if (accepted === false) return;
     if (clearOnSend) setDraft('');
     setAttachments([]);
     setDismissed(false);
@@ -481,6 +488,7 @@ export default function PromptBar({
   };
 
   const onKeyDown = e => {
+    if (e.nativeEvent.isComposing) return;
     if (open && list.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -501,7 +509,7 @@ export default function PromptBar({
       }
       return;
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       send();
     }
@@ -536,7 +544,7 @@ export default function PromptBar({
           className="prompt-bar__menu"
           role={open === 'effort' || open === 'connectors' ? 'dialog' : 'listbox'}
           aria-label={
-            open === 'connectors' ? 'Konektor' : open === 'at' ? 'Sources' : open === 'slash' ? 'Commands' : open === 'model' ? 'Models' : 'Effort'
+            open === 'connectors' ? 'Konektor' : open === 'at' ? 'Sources' : open === 'slash' ? 'Alat prompt' : open === 'model' ? 'Models' : 'Effort'
           }
           data-kind={open}
         >
@@ -604,10 +612,10 @@ export default function PromptBar({
                   onPointerEnter={() => setActive(i)}
                   onClick={() => pick(row)}
                 >
-                  {open === 'at' ? <span className="prompt-bar__row-icon">{renderIcon(row.icon, 15)}</span> : null}
+                  {(open === 'at' || open === 'slash') && row.icon ? <span className="prompt-bar__row-icon">{renderIcon(row.icon, 15)}</span> : null}
                   {open === 'model' ? <span className="prompt-bar__model-logo" aria-hidden="true" style={row.logo ? { backgroundImage: `url(${row.logo})`, backgroundSize: row.logo.includes('official') ? 'auto 100%' : 'contain' } : undefined} /> : null}
                   {open === 'model' ? <span className="prompt-bar__model-copy"><span className="prompt-bar__row-name">{row.name}</span>{row.description && <small>{row.description}</small>}</span> : <>
-                    <span className="prompt-bar__row-name">{row.name}</span>
+                    <span className="prompt-bar__row-name">{row.label || row.name}</span>
                     {row.description ? <span className="prompt-bar__row-desc">{row.description}</span> : null}
                   </>}
                   {open === 'model' ? (
@@ -621,7 +629,7 @@ export default function PromptBar({
                 </button>
                 </Fragment>
               ))}
-              {list.length === 0 ? <div className="prompt-bar__empty">No matches for “{query}”</div> : null}
+              {list.length === 0 ? <div className="prompt-bar__empty">{open === 'slash' ? "Alat tidak ditemukan" : `No matches for “${query}”`}</div> : null}
             </>
           )}
         </div>

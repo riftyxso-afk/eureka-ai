@@ -1,4 +1,13 @@
-export type StudyActivity = "mindmap" | "quiz" | "essay" | "plan" | "image" | "artifact";
+export type StudyActivity = "mindmap" | "quiz" | "flashcards" | "essay" | "plan" | "image" | "artifact";
+
+export function parseStudyPracticeCommand(prompt: string) {
+  const match = /^\/(kuis|quiz|flashcard|flashcards|card|kartu)(?:\s+(?:(\d+)(?=\s|$)\s*)?([\s\S]*))?$/i.exec(prompt.trim());
+  if (!match) return null;
+  const activity = /^(kuis|quiz)$/i.test(match[1]) ? "quiz" : "flashcards";
+  const count = Math.min(10, Math.max(1, Number(match[2] ?? 3)));
+  const topic = match[3]?.trim() ?? "";
+  return { activity, count, topic };
+}
 
 const HIERARCHY_NOUN_RE =
   /mind\s*map|peta\s*konsep|hierarki|heirarki|silsilah|pohon\s*(?:kehidupan|keluarga|kekerabatan|filogeni|keputusan)|kekerabatan|garis\s+keturunan|dinasti|wangsa|filogeni|taksonomi|klasifikasi|bagan|struktur\s*(?:organisasi|sel|atom|pemerintahan|bumi|lapisan)|rantai\s*makanan|jaring[- ]jaring\s*makanan|family\s*tree|diagram\s*(?:pohon|alur|cabang|hierarki|silsilah)|skema\s*(?:alur|proses|klasifikasi)/i;
@@ -28,6 +37,11 @@ export function requestedStudyArtifact(prompt: string): boolean {
 }
 
 export function requestedStudyActivities(prompt: string, selected?: StudyActivity) {
+  const command = parseStudyPracticeCommand(prompt);
+  if (command) {
+    return { mindmap: false, quiz: command.activity === "quiz" ? command.count : 0, essay: 0,
+      flashcards: command.activity === "flashcards" ? command.count : 0, plan: false, image: false };
+  }
   const text = prompt.toLowerCase();
   const direct = DIRECT_ACTION_RE.test(text);
   const denied = DENIED_RE.test(text);
@@ -57,6 +71,9 @@ export function requestedStudyActivities(prompt: string, selected?: StudyActivit
       : 0,
     essay: wants(/\b(esai|essay|uraian)\b/, "essay")
       ? count(/(\d+)\s*(?:soal\s*)?(?:esai|essay|uraian)/, 5)
+      : 0,
+    flashcards: wants(/\b(flash\s*cards?|kartu (?:belajar|hafalan))\b/, "flashcards")
+      ? count(/(\d+)\s*(?:buah\s*)?(?:flash\s*cards?|kartu (?:belajar|hafalan))/, 10)
       : 0,
     plan: wants(/rencana|jadwal|\d+\s*hari/, "plan"),
     image: wants(/gambar|ilustrasi/, "image"),

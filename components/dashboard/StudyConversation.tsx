@@ -7,7 +7,7 @@ import StudyResponseTools from "./StudyResponseTools";
 import StudyArtifactDialog from "./StudyArtifactDialog";
 import TrainingContribution from "./TrainingContribution";
 import { toast } from "@/lib/toast";
-import { isHierarchyRequest, type StudyActivity } from "@/lib/study-intent";
+import { isHierarchyRequest, parseStudyPracticeCommand, type StudyActivity } from "@/lib/study-intent";
 import "./study-production.css";
 import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -37,7 +37,7 @@ import StudyVideoCards from "@/components/dashboard/StudyVideoCards";
 import { useStudyAgent } from "@/components/dashboard/StudyAgentResult";
 import { apiFetch } from "@/lib/apiClient";
 import { getUserId } from "@/lib/identity";
-import { Film, Paperclip, X } from "lucide-react";
+import { Film, Layers, ListChecks, Paperclip, X } from "lucide-react";
 import DocumentLogo from "@/components/ui/DocumentLogo";
 import AiDisclaimer from "@/components/ui/AiDisclaimer";
 import {
@@ -66,6 +66,11 @@ import Network from "kubai-icons-react/icons/network";
 import AiCallModal from "@/components/assistant/AiCallModal";
 import { buildStudyCallContext, type StudyCallContext } from "@/lib/audio/studyCallContext";
 import { studySourceVideos, type StudyVideo } from "@/lib/study-video";
+
+const STUDY_PROMPT_COMMANDS = [
+  { key: "study-quiz", name: "/kuis", label: "Buat kuis", description: "/kuis", aliases: ["/quiz"], icon: <ListChecks size={16} /> },
+  { key: "study-cards", name: "/flashcard", label: "Buat flashcard", description: "/flashcard", aliases: ["/card", "/kartu"], icon: <Layers size={16} /> },
+];
 
 type Turn = {
   id: string;
@@ -224,9 +229,11 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
       (activeAttachment ? defaultStudyPromptForAttachment(activeAttachment, overrideFocus ?? "understand") : "");
     if (!text || !loaded || sending.current) return;
     if (text.length > 6000) { setError("Tulis pesan maksimal 6.000 karakter."); return; }
+    const practiceCommand = parseStudyPracticeCommand(text);
+    if (practiceCommand) connector = undefined;
     const latest = turns.slice(-2).reverse().find(turn => turn.role === "assistant");
-    if (!connector && (connectorForPrompt(text) === "canva" || isCanvaFollowUp(text, latest?.study?.toolCalls))) connector = "canva";
-    if (!connector && !activeAttachment && !isHierarchyRequest(text) && detectImageIntent(text).isImageRequest) {
+    if (!practiceCommand && !connector && (connectorForPrompt(text) === "canva" || isCanvaFollowUp(text, latest?.study?.toolCalls))) connector = "canva";
+    if (!practiceCommand && !connector && !activeAttachment && !isHierarchyRequest(text) && detectImageIntent(text).isImageRequest) {
       setTurns(previous => [...previous, { id: crypto.randomUUID(), role: "user", content: text, sources: [] }]);
       setImagePrompt(text);
       return;
@@ -258,7 +265,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
         connector,
         sessionId,
         noteId: selectedNote,
-        browser: !connector && browserSelected,
+        browser: !practiceCommand && !connector && browserSelected,
         speedMode,
         studyFocus: overrideFocus,
         sourceText,
@@ -470,7 +477,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
           busy={agent.busy}
           disabled={!loaded || preparingAttachment}
           hasExternalAttachment={Boolean(attachment)}
-          placeholder={attachment ? "Tanyakan sesuatu tentang lampiran ini…" : "Tanya Momo, tempel tautan YouTube, atau lampirkan foto/PDF/video…"}
+          placeholder={attachment ? "Tanyakan sesuatu tentang lampiran ini…" : "Tanya Momo atau ketik / untuk alat belajar…"}
           onAttach={() => fileInputRef.current?.click()}
           sources={[
             {
@@ -490,9 +497,20 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
             { key: "document", name: browserSelected ? "Buat file di komputer" : "Buat PDF / Word", icon: <Download size={16} />, action: () => setDraft("Buatkan PDF yang rapi tentang ") },
             { key: "mindmap", name: "Peta konsep", icon: <Network size={16} />, action: () => setDraft("Buatkan mindmap interaktif tentang ") },
           ]}
-          background="transparent" color="rgb(var(--clay-dark))" menuBackground="rgb(var(--clay-cream))" sparkColor="transparent" width={760} radius={18} maxRows={5} commands={[]} defaultEffort="Seimbang"
+          background="transparent" color="rgb(var(--clay-dark))" menuBackground="rgb(var(--clay-cream))" sparkColor="transparent" width={760} radius={18} maxRows={5} commands={STUDY_PROMPT_COMMANDS} slashAtStart defaultEffort="Seimbang"
           models={[]} efforts={["Kilat", "Seimbang", "Mendalam"]} onEffortChange={effort => setSpeedMode(effort === "Kilat" ? "fast" : effort === "Mendalam" ? "deep" : "normal")}
-          onSend={(prompt, options) => { void send(prompt, noteId, undefined, undefined, undefined, options.connector); }} onStop={agent.stop}
+          onSend={(prompt, options) => {
+            const command = parseStudyPracticeCommand(prompt);
+            if (!command && /^\/[\w-]*$/.test(prompt)) {
+              setError("Pilih /kuis atau /flashcard dari menu alat.");
+              return false;
+            }
+            if (command && !command.topic && !noteId && !attachment && !turns.some(turn => turn.content.trim())) {
+              setError("Tulis topik setelah perintah, misalnya /kuis 3 gerhana Matahari.");
+              return false;
+            }
+            void send(prompt, noteId, undefined, undefined, undefined, options.connector);
+          }} onStop={agent.stop}
           voiceSlot={<SpeechInput userId={getUserId()} disabled={!loaded || agent.busy} onText={text => setDraft(previous => (previous + " " + text).trim())} onError={setMicError} />}
         />
         <AiDisclaimer />
