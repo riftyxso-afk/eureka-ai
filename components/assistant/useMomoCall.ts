@@ -413,6 +413,8 @@ export function useMomoCall(onVoiceEnd?: () => void) {
     let ready = false;
     let inputText = "";
     let outputText = "";
+    let typedTurn = false;
+    let latestCameraFrame = 0;
     let audioInput: ReadableStreamDefaultController<Uint8Array> | undefined;
     const searches = new Map<string, AbortController>();
     const workspaceCalls = new Map<string, AbortController>();
@@ -433,7 +435,7 @@ export function useMomoCall(onVoiceEnd?: () => void) {
       if (ready) send({ realtimeInput: { audioStreamEnd: true } });
     };
     capture.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-      if (!ready || session.muted || session.ending || active.current !== session) return;
+      if (!ready || typedTurn || session.muted || session.ending || active.current !== session) return;
       if (socket.bufferedAmount > 128_000) { connectionFailed(); return; }
       const data = btoa(String.fromCharCode(...new Uint8Array(event.data)));
       send({ realtimeInput: { audio: { data, mimeType: "audio/pcm;rate=16000" } } });
@@ -586,14 +588,21 @@ export function useMomoCall(onVoiceEnd?: () => void) {
           session.sendVideoFrame = data => {
             if (session.ending || socket.bufferedAmount > 16_000 || data.length > 96_000) return;
             send({ realtimeInput: { video: { data, mimeType: "image/jpeg" } } });
+            latestCameraFrame = Date.now();
           };
           session.sendText = text => {
+            typedTurn = true;
             inputText = text;
+            outputText = "";
             setTranscript(text);
             setReply("");
             setShowCurrent(true);
             setPhase("thinking");
-            send({ realtimeInput: { text } });
+            const cameraContext = latestCameraFrame > Date.now() - 2500
+              ? "Jika pesan merujuk diagram atau gambar, gunakan detail yang benar-benar terlihat di frame kamera terbaru."
+              : "Belum ada frame kamera baru. Jika pesan meminta melihat diagram, jelaskan batas ini dan jawab bagian pertanyaan yang bisa dijawab dari konteks.";
+            send({ realtimeInput: { text: `Pesan ketik terbaru pengguna. Jawab pertanyaan ini langsung dalam ucapanmu dan ikuti batas panjang, bahasa, serta format yang diminta. Gunakan materi sebelumnya sebagai konteks. ${cameraContext}
+Pesan pengguna: ${JSON.stringify(text)}` } });
           };
           session.updateContext = text => send({ clientContent: { turns: [{ role: 'user', parts: [{ text }] }], turnComplete: false } });
           send({ realtimeInput: { text: (bridge.current.greeting ? `Buka panggilan dengan sapaan ini: ${bridge.current.greeting}` : undefined) || (session.studyContext ? "Mulai jelaskan materi chat Belajar yang diberikan dalam konteks sesi. Sapa singkat lalu langsung bahas inti topik, jangan meminta topik baru." : language === "en"
@@ -606,18 +615,19 @@ export function useMomoCall(onVoiceEnd?: () => void) {
           stopPlayback(session);
           outputText = "";
           setReply("");
-          setPhase("listening");
+          if (!typedTurn) setPhase("listening");
         }
-        if (content.inputTranscription?.text) {
+        if (!typedTurn && content.inputTranscription?.text) {
           if (!inputText && !outputText) setReply("");
           inputText += content.inputTranscription.text;
           setTranscript(inputText);
           setShowCurrent(true);
           if (!session.speaking && !content.outputTranscription?.text) setReply("");
         }
-        if (!session.ending && !session.muted && wantsToEndCall(inputText)) {
+        if (!session.ending && (typedTurn || !session.muted) && wantsToEndCall(inputText)) {
           if (content.turnComplete) {
             beginFarewell(session);
+            typedTurn = false;
             outputText = "";
             inputText = "";
             setReply("");
@@ -643,6 +653,7 @@ export function useMomoCall(onVoiceEnd?: () => void) {
         if (content.turnComplete) {
           closeAudioInput();
           if (!session.ending) archiveTurn(inputText, outputText);
+          typedTurn = false;
           inputText = "";
           outputText = "";
           if (!session.playback && searches.size === 0 && workspaceCalls.size === 0) setPhase("listening");
