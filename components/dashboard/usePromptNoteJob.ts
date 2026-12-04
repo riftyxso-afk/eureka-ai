@@ -5,6 +5,7 @@ import { getUserId } from "@/lib/identity";
 import { detectNoteIntent } from "@/lib/assistant/noteIntent";
 import { addActiveJobId, completeNoteJob, removeActiveJobId } from "@/context/JobWatcherContext";
 import { ensurePushSetup } from "@/lib/push";
+import { christmasActive, updateChristmas } from "@/lib/christmas-mission";
 import { useNoteSteps, type NoteProgressEvent } from "@/components/note/useNoteSteps";
 import type { NoteCreatePrefs } from "@/components/note/NoteCreateWizard";
 
@@ -27,7 +28,7 @@ export function usePromptNoteJob() {
   const jobId = useRef("");
   const abort = useRef<AbortController | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; stop.current(); abort.current?.abort(); }; }, []);
-  const start = useCallback(async (prompt: string, prefs: NoteCreatePrefs, files: readonly File[] = []) => {
+  const start = useCallback(async (prompt: string, prefs: NoteCreatePrefs, files: readonly File[] = [], christmas = false) => {
     if (active.current) return;
     active.current = true; jobId.current = ""; stop.current(); reset(); setConnection("");
     setJob({ status: "running", prompt, percent: 0, message: "Mengirim topik ke Momo…" });
@@ -58,6 +59,7 @@ export function usePromptNoteJob() {
       const response = await apiFetch("/api/notes/process", { method: "POST", body: form, headers: { "x-session-id": sessionId }, signal: controller.signal });
       const result = await response.json();
       if (!response.ok || typeof result.jobId !== "string") throw new Error(result.error || "Proses catatan belum bisa dimulai.");
+      if (christmas && christmasActive(Date.now())) updateChristmas({ pendingJob: result.jobId });
       jobId.current = result.jobId; addActiveJobId(result.jobId);
       if (!mounted.current) return;
       setJob(current => current && ({ ...current, jobId: result.jobId }));

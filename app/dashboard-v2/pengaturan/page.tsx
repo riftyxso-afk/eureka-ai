@@ -1,4 +1,5 @@
 "use client";
+import { ChristmasSettings } from "@/components/dashboard/ChristmasMission";
 
 import {TrainingSettings} from "@/components/dashboard/TrainingContribution";
 import LearningConsent from "@/components/dashboard/LearningConsent";
@@ -93,6 +94,7 @@ export default function SettingsPage() {
                     if (choice) setTheme(choice.id);
                   }} />
                 </div>
+                <ChristmasSettings />
               </>
             ) : section === "privacy" ? (<><h2 id="settings-title">Data & AI</h2><TrainingSettings/><details className="settings-personalization"><summary>Personalisasi akun (terpisah dari fine-tuning)</summary><LearningConsent/></details></>) : (
               <>

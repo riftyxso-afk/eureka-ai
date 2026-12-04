@@ -197,7 +197,7 @@ export default function V2MobileSidebar({ sections = [], sessions, desktop = fal
               const studyArt = studyNavigationArt[item.href];
               const active = item.href === BASE ? pathname === BASE
                 : !item.href.includes("#") && (pathname === item.href || pathname.startsWith(item.href + "/"));
-              return <Link key={item.href} href={item.href} onClick={follow} aria-current={active ? "page" : undefined}>
+              return <Link key={item.href} data-dock-link={!normalizedQuery && [BASE, BASE + "/catatan", BASE + "/tanya-momo", BASE + "/kursus"].includes(item.href) || undefined} href={item.href} onClick={follow} aria-current={active ? "page" : undefined}>
                 <span className="v2-menu-art" aria-hidden="true">{studyArt ? <StudyArt name={studyArt} /> : <Icon size="100%" trigger="none" color={item.color ?? "#8253d4"} />}</span><span>{item.label}</span>
                 {studyArt && <span className="v2-drawer-pro v2-drawer-beta">Beta</span>}
                 {locked && <span className="v2-drawer-pro">Pro</span>}

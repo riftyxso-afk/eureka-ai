@@ -1,0 +1,45 @@
+.christmas-card,.christmas-open { width:min(880px,100%); margin:0 auto 18px; }
+.christmas-card { padding:clamp(14px,3vw,24px); border:1px solid var(--v2-line,#d9cced); border-radius:16px; color:var(--v2-ink); background:var(--v2-surface); }
+.christmas-heading { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px; }
+.christmas-heading h2 { margin:0; font-size:clamp(17px,3vw,21px); font-weight:790; }
+.christmas-heading p,.christmas-actions p { font-size:13px; line-height:1.5; overflow-wrap:anywhere; color:var(--v2-muted); }
+.christmas-emblem { display:grid; place-items:center; width:40px; height:40px; border-radius:11px; background:#7644aa; color:white; }
+.christmas-card ol { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; list-style:none; padding:0; margin:18px 0; }
+.christmas-card li { display:flex; align-items:center; gap:7px; font-size:13px; line-height:1.35; }
+.christmas-card li span { display:grid; place-items:center; flex:none; width:24px; height:24px; border:1px solid var(--v2-line,#d9cced); border-radius:50%; }
+.christmas-card li[data-done=true] span { background:#7444a4; color:#fff; }
+.christmas-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.christmas-card :is(button,select,.christmas-primary),.christmas-open { min-height:44px; padding:7px 12px; border-radius:9px; border:1px solid var(--v2-line,#d9cced); font-size:13px; }
+.christmas-card :is(button,select) { color:inherit; background:var(--v2-bg); }
+.christmas-card :is(select,label) { max-width:100%; }
+.christmas-card button:disabled { opacity:.5; }
+.christmas-card .christmas-primary { display:inline-flex; align-items:center; color:#fff; background:#673795; font-weight:700; }
+.christmas-open { display:flex; width:fit-content; align-items:center; gap:7px; margin-inline:auto; }
+.christmas-momo { position:relative; display:grid; place-items:center; width:100%; min-height:90px; isolation:isolate; }
+.christmas-momo img { width:75%; height:auto; max-width:80px; border-radius:21%; transform:rotate(-6deg); }
+.christmas-hat { position:absolute; left:14%; top:3%; width:70%; height:31%; transform:rotate(-14deg); }
+.christmas-hat i { position:absolute; inset:0 6% 14%; background:linear-gradient(132deg,#f25b64,#ac2445); border-radius:75% 88% 12% 12% / 100% 100% 10% 10%; }
+.christmas-hat::after { content:""; position:absolute; inset:auto 0 0; height:28%; border-radius:20px; background:#fff8f9; box-shadow:0 2px 4px #2222; }
+.christmas-hat b { position:absolute; right:0; top:-8%; width:23%; aspect-ratio:1; border-radius:100%; background:#fffafa; box-shadow:0 2px 6px #2222; }
+.christmas-scarf { position:absolute; bottom:10%; left:18%; width:61%; height:10%; border-radius:7px; background:linear-gradient(180deg,#ac79f4,#6c3cb2); transform:rotate(-7deg); box-shadow:0 1px 4px #23183655; }
+.christmas-scarf::after { content:""; position:absolute; right:12%; top:65%; border-radius:2px 2px 5px 5px; width:20%; height:135%; background:#8555cb; transform:rotate(-12deg); }
+.christmas-snow { position:absolute; inset:0; z-index:0; pointer-events:none; overflow:hidden; border-radius:18px; }
+.christmas-snow i { position:absolute; top:1px; width:4px; height:4px; border-radius:100%; background:#ab83dd; opacity:.55; animation:christmas-drift 8s linear infinite; }
+.christmas-snow i:nth-child(1) { left:3%; animation-delay:-2s; }
+.christmas-snow i:nth-child(2) { left:17%; animation-delay:-5s; }
+.christmas-snow i:nth-child(3) { left:34%; animation-delay:-3s; }
+.christmas-snow i:nth-child(4) { right:31%; animation-delay:-7s; }
+.christmas-snow i:nth-child(5) { right:15%; animation-delay:-1s; }
+.christmas-snow i:nth-child(6) { right:3%; animation-delay:-4s; }
+.christmas-snow[data-paused=true],.dv2-prompt:has([aria-expanded=true]) .christmas-snow { visibility:hidden; }
+.christmas-snow[data-paused=true] i,.dv2-prompt:has([aria-expanded=true]) .christmas-snow i { animation-play-state:paused; }
+.christmas-settings { margin-top:18px; }
+.christmas-settings :is(label,p) { display:flex; align-items:center; gap:8px; min-height:44px; }
+@keyframes christmas-drift { from { transform:translate(0,0); opacity:0; } 35% { opacity:.6; } to { transform:translate(9px,24px); opacity:0; } }
+@media (prefers-reduced-motion:reduce) { .christmas-snow i { animation:none; } }
+@media (max-width:480px) {
+  .christmas-heading { grid-template-columns:auto minmax(0,1fr); align-items:start; }
+  .christmas-dismiss { grid-column:2; justify-self:start; }
+  .christmas-card ol { grid-template-columns:1fr; }
+  .christmas-card select { font-size:16px; }
+}

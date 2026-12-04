@@ -3,10 +3,11 @@ import { captureGoogleEvent, captureGooglePageView } from "./googleAnalytics";
 type Event =
   | { name: "v2_account_page_viewed"; properties: { surface: "streaks" | "profil" | "pricing" } }
   | { name: "streak_milestone_celebrated"; properties: { days: number } }
-  | { name: "v2_pro_checkout_started"; properties: { surface: "pricing" } };
+  | { name: "v2_pro_checkout_started"; properties: { surface: "pricing" } }
+  | { name: "christmas_mission"; properties: { step: "started" | "returned" | "completed" } };
 
 let sdk: Promise<typeof import("posthog-js")["default"]> | undefined;
-const allowedEvents = new Set(["v2_account_page_viewed", "streak_milestone_celebrated", "v2_pro_checkout_started", "chat_response_received"]);
+const allowedEvents = new Set(["v2_account_page_viewed", "streak_milestone_celebrated", "v2_pro_checkout_started", "chat_response_received", "christmas_mission"]);
 
 function getAnalytics() {
   const token = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN || process.env.NEXT_PUBLIC_POSTHOG_KEY;

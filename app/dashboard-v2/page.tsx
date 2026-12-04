@@ -23,6 +23,7 @@ import AiDisclaimer from "@/components/ui/AiDisclaimer";
 import type { ChatAttachment } from "@/lib/assistant/types";
 import PromptBar from "@/components/asisten/reactbits/PromptBar";
 import MomoCompanion from "@/components/asisten/MomoCompanion";
+import ChristmasMission, { ChristmasSnow, SantaMomo, useChristmas } from "@/components/dashboard/ChristmasMission";
 import DocumentAttachments from "@/components/dashboard/DocumentAttachments";
 import V2MobileSidebar from "@/components/dashboard/V2MobileSidebar";
 import PageTutorial from "@/components/tutorial/PageTutorial";
@@ -61,6 +62,8 @@ export default function DashboardV2() {
   const [files, setFiles] = useState<File[]>([]);
   const [draft, setDraft] = useState("");
   const generation = usePromptNoteJob();
+  const christmas = useChristmas();
+  const christmasCreating = useRef(false);
   const [workspace, setWorkspace] = useState<"chat" | "study">("chat");
   const [mode, setMode] = useState<"ask" | "note">("ask");
   const [openingChat, setOpeningChat] = useState(false);
@@ -264,7 +267,9 @@ export default function DashboardV2() {
     if (!noteRequest || generation.busy) return;
     const request = noteRequest;
     setNoteRequest(null);
-    void generation.start(request.prompt, prefs, request.files);
+    const forChristmas = christmasCreating.current;
+    christmasCreating.current = false;
+    void generation.start(request.prompt, prefs, request.files, forChristmas);
   }
   const greetingInput = {
     userName: agentProfile?.name,
@@ -329,16 +334,25 @@ export default function DashboardV2() {
       <div className="dv2-account"><PageTutorial guideId={workspace === "study" ? "study-mode" : "dashboard"} /><NotificationBell /><Link href="/dashboard-v2/aktivitas" className="dv2-stat dv2-streak"><Flame trigger="none" size={16} />{stats ? `${stats.streak} hari` : "Streak"}</Link><Link href="/dashboard-v2/profil" className="dv2-stat dv2-level"><Trophy trigger="none" size={16} />{stats ? `Level ${stats.level}` : "Profil"}</Link><Link href="/dashboard-v2/pricing" className="dv2-stat dv2-upgrade"><Crown trigger="none" size={16} />{isPremium ? "Pro" : "Upgrade"}</Link></div>
     </header>
     <main className="dv2-main">
-      {noteRequest && <section className="dv2-note-options" aria-label="Atur catatan sebelum membuat"><NoteCreateWizardPanel prompt={noteRequest.prompt} onClose={() => setNoteRequest(null)} onStart={startConfiguredNote} /></section>}
+      {noteRequest && <section className="dv2-note-options" aria-label="Atur catatan sebelum membuat"><NoteCreateWizardPanel prompt={noteRequest.prompt} onClose={() => { christmasCreating.current = false; setNoteRequest(null); }} onStart={startConfiguredNote} /></section>}
+      {christmas.visible && !noteRequest && <ChristmasMission notes={recentNotes} onCreate={() => {
+        if (generation.busy) return;
+        generation.dismiss();
+        christmasCreating.current = true;
+        selectWorkspace("chat");
+        setMode("note");
+        requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".dv2-prompt textarea")?.focus());
+      }} />}
+      {!noteRequest && <Link href="/dashboard-v2/wrapped" className="wrapped-entry"><img src="/wrapped/wave.webp" width="44" height="44" alt="" /><span><strong>Eureka Wrapped 2026</strong><small>Lihat tahun belajarmu</small></span><ArrowUpRight size={22} aria-hidden /></Link>}
       <StudyMode active={workspace === "study"} />
       <section className="dv2-workspace" hidden={workspace === "study"} aria-labelledby="dv2-title">
         <div className="dv2-greeting">
           <div className="dv2-momo" data-momo-splash-target>
-            <MomoCompanion
+            {christmas.visible ? <SantaMomo /> : <MomoCompanion
               mode={effort === "Kilat" ? "fast" : effort === "Mendalam" ? "deep" : "normal"}
               thinking={openingChat}
               question={draft}
-            />
+            />}
           </div>
           <div className="dv2-greeting-copy" key={greeting.id}>
             <span className="dv2-greeting-eyebrow">{greeting.eyebrow}</span>
@@ -376,6 +390,7 @@ export default function DashboardV2() {
           {preparingAttachment && <p role="status" className="mb-2 text-sm">Menyiapkan lampiran…</p>}
           {mode === "note" && files.length > 0 && <DocumentAttachments files={files} onRemove={removeAttachment} />}
           <div className="dv2-prompt">
+            {christmas.visible && <ChristmasSnow paused={Boolean(draft.trim() || openingChat || generation.busy)} />}
             <PromptBar clearOnSend={false} hasExternalAttachment={mode === "ask" ? Boolean(chatAttachment) : files.length > 0} value={draft} onDraftChange={setDraft}
               placeholder={mode === "ask" ? (chatAttachment ? "Tanyakan sesuatu tentang file ini…" : "Tanya Momo apa saja…") : "Tulis topik atau tempel tautan materi…"}
               onSend={submit} disabled={openingChat || preparingAttachment} background="transparent" color="var(--v2-ink)"

@@ -1,4 +1,5 @@
 "use client";
+import { recordChristmasPractice } from "@/lib/christmas-mission";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Shuffle } from "lucide-react";
 import { apiFetch } from "@/lib/apiClient";
@@ -43,6 +44,9 @@ export default function RoomFlashcards({ note }: { note: Note }) {
     finally { lock.current = false; setBusy(false); }
   }
   const finished = deck.cards.length > 0 && deck.pending.length === 0;
+  useEffect(() => {
+    if (finished) recordChristmasPractice(note.id, "cards");
+  }, [finished, note.id]);
   function shuffle() {
     setDeck(current => shuffleFlashcardDeck(current));
     setReviewKey(value => value + 1);

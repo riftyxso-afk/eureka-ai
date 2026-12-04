@@ -8,6 +8,7 @@ import type { Note } from "@/lib/types";
 import MarkdownView from "@/components/asisten/MarkdownView";
 import PracticeLoading from "@/components/practice/PracticeLoading";
 import PracticeFeedback from "@/components/practice/PracticeFeedback";
+import { recordChristmasPractice } from "@/lib/christmas-mission";
 
 type Attempt = { questions: QuizQuestion[]; answers: Record<number, number>; checked: number[]; index: number; finished: boolean; count: number };
 const EMPTY: Attempt = { questions: [], answers: {}, checked: [], index: 0, finished: false, count: 5 };
@@ -60,7 +61,7 @@ export default function RoomQuiz({ note }: { note: Note }) {
   }
   function check() { if (!question || answers[question.id] === undefined) return; setAttempt(current => ({ ...current, checked: [...new Set([...current.checked, question.id])] })); }
   function next() {
-    if (checked.length === questions.length) { setAttempt(current => ({ ...current, finished: true })); return; }
+    if (checked.length === questions.length) { recordChristmasPractice(note.id, "quiz"); setAttempt(current => ({ ...current, finished: true })); return; }
     const after = questions.findIndex((q, i) => i > index && !checked.includes(q.id));
     const target = after >= 0 ? after : questions.findIndex(q => !checked.includes(q.id));
     setAttempt(current => ({ ...current, index: target < 0 ? current.index : target }));

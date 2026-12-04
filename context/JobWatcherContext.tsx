@@ -1,6 +1,7 @@
 "use client";
 
 import { recordFirstNote } from "@/lib/firstNoteGuide";
+import { completeChristmasNote } from "@/lib/christmas-mission";
 
 /**
  * Pemantau job pembuatan catatan yang berjalan di latar belakang.
@@ -34,6 +35,7 @@ const NOTE_JOB_READY = "eureka:note-job-ready";
 type CompletedNoteJob = { jobId: string; noteId: string; noteTitle?: string };
 
 export function completeNoteJob(job: CompletedNoteJob) {
+  completeChristmasNote(job.jobId, job.noteId, job.noteTitle);
   removeActiveJobId(job.jobId);
   window.dispatchEvent(new CustomEvent(NOTE_JOB_READY, { detail: job }));
 }
