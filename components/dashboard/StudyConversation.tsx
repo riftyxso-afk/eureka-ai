@@ -142,7 +142,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
   const [noteId, setNoteId] = useState<string | undefined>();
   const [researchOpen, setResearchOpen] = useState(false);
 
-  const [call, setCall] = useState<{ context: StudyCallContext; video: boolean } | null>(null);
+  const [call, setCall] = useState<{ context: StudyCallContext; video: boolean; board: boolean } | null>(null);
   const [artifact, setArtifact] = useState<{ id?: string } | null>(null);
   const notifiedLearning=useRef(false);
   const autoStarted = useRef(false);
@@ -330,7 +330,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
     };
   }
 
-  async function openStudyCall(turn: Turn, index: number, video: boolean) {
+  async function openStudyCall(turn: Turn, index: number, video: boolean, board = false) {
     const callTitle = turn.study?.title || title;
     const artifactId = turn.study?.artifactId;
     let callTurns = turns;
@@ -348,7 +348,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
       }
     }
     const context = buildStudyCallContext(callTitle, callTurns, index);
-    if (context) setCall({ context, video });
+    if (context) setCall({ context, video, board });
   }
 
   const displayedTurns: Turn[] = agent.busy && liveTurnId && turns.at(-1)?.id !== liveTurnId ? [...turns, {
@@ -416,6 +416,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
                   onSend={(prompt, activity) => void send(prompt, noteId, turn.content, activity, turn.study?.artifactId)}
                   onArtifact={turn.study?.artifactId ? undefined : () => void send("Kembangkan jawaban ini menjadi artefak belajar yang terstruktur.", noteId, turn.content.slice(0, 60000), "artifact")}
                   onVoice={() => void openStudyCall(turn, index, false)}
+                  onBoard={() => void openStudyCall(turn, index, false, true)}
                   onVideo={() => void openStudyCall(turn, index, true)}
                 />
 
@@ -497,5 +498,5 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
         <AiDisclaimer />
       </div>
     </footer>
-  </main><AiCallModal open={call !== null} onClose={() => setCall(null)} chat studyContext={call?.context} initialVideo={call?.video} /></div>;
+  </main><AiCallModal open={call !== null} onClose={() => setCall(null)} chat studyContext={call?.context} initialVideo={call?.video} initialBoard={call?.board} /></div>;
 }

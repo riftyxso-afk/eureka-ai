@@ -13,6 +13,7 @@ import "./ai-live-canvas.css";
 
 interface AiLiveCanvasProps {
   scene: LiveBoardScene | null;
+  incremental?: boolean;
   /**
    * Jika diberikan (0..1), gambar disinkronkan langsung ke progres audio/narasi.
    * Jika tidak diberikan, papan otomatis menggambar realtime stroke-by-stroke (cocok untuk Voice Call).
@@ -557,7 +558,8 @@ function renderSceneToCanvas(
   canvas: HTMLCanvasElement,
   scene: LiveBoardScene,
   progress: number,
-  dark: boolean
+  dark: boolean,
+  incremental: boolean
 ) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -613,7 +615,7 @@ function renderSceneToCanvas(
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
     const nextAt = i < steps.length - 1 ? steps[i + 1].at : 0.98;
-    const windowLen = Math.max(0.12, Math.min(0.24, nextAt - step.at));
+    const windowLen = incremental ? .15 : Math.max(0.12, Math.min(0.24, nextAt - step.at));
     if (progress < step.at) continue;
 
     const stepT = Math.min(1, (progress - step.at) / windowLen);
@@ -628,7 +630,7 @@ function renderSceneToCanvas(
   }
 
   // Ujung pena aktif menyala saat menggambar realtime
-  if (activePen && progress < 0.995) {
+  if (activePen && progress < (incremental ? steps.length * .15 - .001 : .995)) {
     const [px, py] = activePen;
     ctx.save();
     ctx.beginPath();
@@ -645,6 +647,7 @@ function renderSceneToCanvas(
 
 export default function AiLiveCanvas({
   scene,
+  incremental = false,
   progress,
   loading = false,
   autoDurationMs = 5600,
@@ -658,6 +661,30 @@ export default function AiLiveCanvas({
   const [showAll, setShowAll] = useState(false);
 
   const isSynced = typeof progress === "number";
+  const [liveProgress, setLiveProgress] = useState(0);
+  const livePosition = useRef(0);
+  const liveTarget = incremental ? (scene?.steps.length ?? 0) * .15 : 0;
+
+  useEffect(() => {
+    if (!incremental) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      livePosition.current = liveTarget;
+      setLiveProgress(liveTarget);
+      return;
+    }
+    let frame = 0;
+    const start = performance.now();
+    const from = livePosition.current;
+    const tick = (now: number) => {
+      const fraction = Math.min(1, (now - start) / 650);
+      const next = from + (liveTarget - from) * fraction;
+      livePosition.current = next;
+      setLiveProgress(next);
+      if (fraction < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [incremental, liveTarget]);
 
   useEffect(() => {
     const updateTheme = () =>
@@ -675,7 +702,7 @@ export default function AiLiveCanvas({
 
   // Mode animasi otomatis (untuk Voice Call / replay manual)
   useEffect(() => {
-    if (!scene || (isSynced && replayNonce === 0)) return;
+    if (!scene || ((isSynced || incremental) && replayNonce === 0)) return;
     if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setAutoProgress(1);
       return;
@@ -694,10 +721,12 @@ export default function AiLiveCanvas({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [scene, isSynced, autoDurationMs, replayNonce]);
+  }, [scene, isSynced, incremental, autoDurationMs, replayNonce]);
 
   const effectiveProgress = showAll
     ? 1
+    : incremental && replayNonce === 0
+      ? liveProgress
     : isSynced && replayNonce === 0
       ? Math.max(0.02, Math.min(1, progress))
       : autoProgress;
@@ -706,18 +735,18 @@ export default function AiLiveCanvas({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !scene) return;
-    renderSceneToCanvas(canvas, scene, effectiveProgress, dark);
-  }, [scene, effectiveProgress, dark]);
+    renderSceneToCanvas(canvas, scene, effectiveProgress, dark, incremental);
+  }, [scene, effectiveProgress, dark, incremental]);
 
   const activeStep = scene ? scene.steps.filter(step => effectiveProgress >= step.at).length - 1 : -1;
   const activeCaption = scene?.steps[activeStep]?.caption || scene?.subtitle;
-  const isPlaying = Boolean(scene && !showAll && effectiveProgress < 1);
+  const isPlaying = Boolean(scene && !showAll && effectiveProgress < (incremental && replayNonce === 0 ? liveTarget : 1));
 
   const downloadPng = () => {
     const canvas = canvasRef.current;
     if (!canvas || !scene) return;
     // Pastikan hasil unduhan adalah gambar utuh 100%
-    renderSceneToCanvas(canvas, scene, 1, dark);
+    renderSceneToCanvas(canvas, scene, 1, dark, incremental);
     const link = document.createElement("a");
     link.href = canvas.toDataURL("image/png");
     link.download = `${scene.title.replace(/[<>:"/\\|?*]+/g, "").slice(0, 60) || "papan-ai"}.png`;
@@ -725,7 +754,7 @@ export default function AiLiveCanvas({
     link.click();
     link.remove();
     // Kembalikan tampilan sesuai progres aktif
-    renderSceneToCanvas(canvas, scene, effectiveProgress, dark);
+    renderSceneToCanvas(canvas, scene, effectiveProgress, dark, incremental);
   };
 
   if (!scene && !loading) return null;

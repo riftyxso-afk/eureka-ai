@@ -354,13 +354,6 @@
 .momo-call-header-actions { display: inline-flex; align-items: center; gap: 6px; }
 .momo-call-settings.is-active { background: var(--call-hover); color: #7540cf; }
 .dark .momo-call-settings.is-active { color: #c4b5fd; }
-.momo-call.has-live-board[open]:not(.is-chat-call) {
-  width: min(100% - 24px, 680px);
-  height: min(100dvh - 32px, 820px);
-  grid-template-rows: auto auto minmax(220px, 1fr) auto;
-}
-.momo-call-board { width: 100%; margin-bottom: 10px; }
-
 .momo-call-board-retry {
   min-height: 36px;
   padding-inline: 12px;

@@ -1,4 +1,4 @@
-import { aiChatJson, hasAiKey } from "@/lib/ai";
+import { aiChatJson, aiChatStream, hasAiKey } from "@/lib/ai";
 import {
   sanitizeLiveBoardScene,
   type BoardColorToken,
@@ -163,4 +163,83 @@ Pilih maksimal dua warna aksen yang konsisten untuk membedakan peran. Gunakan la
 
   if (input.mode === "call") throw new Error("Diagram sketsa tidak valid");
   return buildFallbackBoard(cleanTitle || cleanQuestion || "Sketsa Konsep", cleanNarration);
+}
+
+/** Publish a validated drawing stage as soon as the provider finishes its line. */
+export function streamCallBoard(input: GenerateLiveBoardInput, requestSignal: AbortSignal): Response {
+  const cancel = new AbortController();
+  const signal = AbortSignal.any([requestSignal, cancel.signal, AbortSignal.timeout(32_000)]);
+  const encoder = new TextEncoder();
+  const fallbackTitle = input.title || input.question || "Papan belajar";
+  const coordinateRules = BOARD_SYSTEM_PROMPT.slice(BOARD_SYSTEM_PROMPT.indexOf("2. Sistem koordinat"))
+    .replace(/^3\. .+$/m, "");
+  const stream = new ReadableStream<Uint8Array>({
+    async start(output) {
+      const send = (message: object) => {
+        if (!requestSignal.aborted && !cancel.signal.aborted) {
+          output.enqueue(encoder.encode(JSON.stringify(message) + "\n"));
+        }
+      };
+      let buffer = "";
+      const steps: LiveBoardScene["steps"] = [];
+      let title = fallbackTitle;
+      let subtitle: string | undefined;
+
+      function readStage(line: string) {
+        if (line.length > 12_000 || steps.length >= 6) return;
+        try {
+          const stage = JSON.parse(line.trim());
+          if (!stage || typeof stage !== "object") return;
+          const scene = sanitizeLiveBoardScene({ title: stage.title, subtitle: stage.subtitle, steps: [stage] }, title);
+          if (!scene) return;
+          if (!steps.length) {
+            title = scene.title;
+            subtitle = scene.subtitle;
+          }
+          steps.push({ ...scene.steps[0], at: steps.length * .15 });
+          send({ type: "board", board: { title, subtitle, steps } });
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+        }
+      }
+
+      try {
+        await aiChatStream({
+          system: `Susun diagram tutor yang digambar bertahap. Keluarkan 3–5 baris NDJSON. Setiap baris adalah satu objek JSON utuh berisi caption singkat dan array commands. Pada baris pertama sertakan title dan 1–2 commands untuk menuliskan istilah inti atau menggambar bentuk pertama. Akhiri langsung dengan baris baru supaya bisa tampil saat tutor berbicara. Lanjutkan dengan bagian visual berikutnya pada setiap baris. Tiap tahap menambah elemen pada kanvas yang sama. Jangan gunakan markdown atau pembungkus array.
+Pilih bentuk sesuai topik dan maksimal dua aksen warna. Pakai label pendek. Jaga ruang kosong, hindari tumpang tindih, dan jangan tambahkan fakta yang belum dibahas. Panah hanya untuk hubungan nyata.
+${coordinateRules}`,
+          user: `Materi sesi: ${input.title || ""}
+Pertanyaan terbaru: ${input.question || ""}
+Penjelasan tutor: ${input.narration.slice(0, 3500)}`,
+          excludeDahono: true,
+          excludeCiora: true,
+          maxTokens: 2100,
+          speedMode: "fast",
+          reasoning: false,
+          signal,
+        }, event => {
+          if (event.type !== "token") return;
+          buffer += event.text;
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+          for (const line of lines) readStage(line);
+        });
+        readStage(buffer);
+        if (!steps.length) throw new Error("Papan kosong");
+        send({ type: "done" });
+      } catch {
+        send({ type: "error", error: "Sketsa terputus. Kamu bisa mencoba lagi." });
+      } finally {
+        if (!cancel.signal.aborted) output.close();
+      }
+    },
+    cancel() { cancel.abort(); },
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "application/x-ndjson",
+      "Cache-Control": "private, no-store, no-transform",
+      "X-Accel-Buffering": "no",
+    },
+  });
 }

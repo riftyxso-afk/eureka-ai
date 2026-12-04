@@ -10,7 +10,7 @@ import { buildWebSearchQuery } from "@/lib/assistant/webSearchQuery";
 import { readStudyCallContext, studyCallInstructions } from "@/lib/audio/studyCallContext";
 import { readStudyVideo } from "@/lib/study-video-server";
 import { requestedVideoTime } from "@/lib/study-video";
-import { generateLiveBoard } from "@/lib/canvas/generateLiveBoard";
+import { generateLiveBoard, streamCallBoard } from "@/lib/canvas/generateLiveBoard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -89,6 +89,9 @@ export async function POST(request: Request) {
     const topicText = answer || question;
     if (!topicText) return Response.json({ error: "Belum ada materi untuk digambar." }, { status: 400 });
     const ctx = readStudyCallContext(body.studyContext);
+    if (body.stream === true) {
+      return streamCallBoard({ mode: "call", title: ctx?.title, question, narration: topicText }, request.signal);
+    }
     try {
       const board = await generateLiveBoard(
         {

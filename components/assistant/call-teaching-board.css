@@ -1,0 +1,116 @@
+.momo-call.has-live-board[open] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+
+.has-live-board .momo-call-header { width: min(100%, 1200px); }
+.has-live-board .momo-call-controls,
+.has-live-board .eureka-voice-card { grid-column: 1 / -1; }
+
+.call-teaching-board {
+  grid-area: 2 / 1;
+  width: min(100%, 960px);
+  min-width: 0;
+  min-height: 0;
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 clamp(12px, 3vw, 28px);
+}
+
+.call-teaching-toolbar,
+.call-teaching-navigation {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.call-teaching-toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-block: 4px;
+  font-size: 14px;
+}
+
+.call-teaching-navigation span {
+  min-width: 32px;
+  text-align: center;
+  color: var(--call-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.call-teaching-navigation button {
+  display: inline-grid;
+  place-items: center;
+  min-height: 38px;
+  min-width: 38px;
+  padding-inline: 9px;
+  color: var(--call-ink);
+  background: var(--call-control);
+  border: 0;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.call-teaching-navigation button:disabled { opacity: .45; }
+.call-teaching-previous { transform: rotate(180deg); }
+
+.call-teaching-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-bottom: 6px;
+}
+
+.call-teaching-content .alc-wrap { margin-bottom: 8px; }
+.call-teaching-content .momo-call-work-progress { margin: 8px 0; }
+
+.call-teaching-empty {
+  display: grid;
+  place-items: center;
+  min-height: 65%;
+  padding: 20px;
+  border: 1px dashed var(--call-hover);
+  border-radius: 14px;
+  color: var(--call-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.has-live-board .momo-call-text {
+  display: none;
+  grid-area: 2 / 1;
+  min-height: 0;
+}
+
+.has-live-board .momo-call-text:is([data-board-transcript="true"], [data-workspace="true"]) {
+  display: block;
+  z-index: 1;
+  background: var(--call-bg);
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+}
+
+.call-teaching-empty p { max-width: 55ch; margin: 0; line-height: 1.7; }
+
+@media (min-width: 900px) {
+  .momo-call.has-live-board[open]:has(.momo-call-text:is([data-board-transcript="true"], [data-workspace="true"])) {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 30%);
+  }
+
+  .has-live-board .momo-call-header { grid-column: 1 / -1; }
+
+  .has-live-board .momo-call-text:is([data-board-transcript="true"], [data-workspace="true"]) {
+    grid-column: 2;
+    border-inline-start: 1px solid var(--call-control);
+  }
+}
+
+@media (max-width: 600px) {
+  .call-teaching-navigation button { min-height: 44px; }
+}
