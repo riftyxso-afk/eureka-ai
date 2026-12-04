@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { VoiceBeam } from "voice-glow";
 import { ArrowUp, ChevronRight, Mic, MicOff, PenTool, PhoneOff, SlidersHorizontal, Video, VideoOff, X } from "lucide-react";
 import { apiFetch } from "@/lib/apiClient";
 import { playCallSound } from "@/lib/sound/cuelume";
@@ -8,12 +9,12 @@ import { useMomoCall, type CallProvider } from "./useMomoCall";
 import "./momo-call.css";
 import VoiceAssistantCard from "./VoiceAssistantCard";
 import LalaCallVideo from "./LalaCallVideo";
-import CallAurora from "./CallAurora";
 import AiLiveCanvas from "@/components/canvas/AiLiveCanvas";
 import type { LiveBoardScene } from "@/lib/canvas/liveBoardSchema";
 import type { StudyCallContext } from "@/lib/audio/studyCallContext";
 import StudyClipPlayer from "@/components/dashboard/StudyClipPlayer";
 
+const LALA_PROMPT_COLORS = ["#b39cf9", "#d6b9fa", "#8c68d7", "#c6b5ee", "#e2d9fa"];
 const TRIVIAL_UTTERANCE = /^(halo|hai|hei|hi|hello|oke|ok|siap|baik|terima kasih|makasih|sama-sama|sampai jumpa|dadah)\b/i;
 
 const labels = {
@@ -206,7 +207,6 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
 
   return <dialog className={`momo-call${!videoCall ? " has-voice-card" : ""}${chat ? " is-chat-call" : ""}${videoCall ? " is-video-call" : ""}${showLiveBoard ? " has-live-board" : ""}`} data-provider={provider} ref={dialog} aria-labelledby="momo-call-title"
     onCancel={event => { event.preventDefault(); end(); }}>
-    {provider === "lala" && <CallAurora phase={phase} level={level} />}
     <header className="momo-call-header">
       <h2 id="momo-call-title">{videoCall ? "Panggilan video" : "Panggilan"} {name}</h2>
       <div className="momo-call-header-actions">
@@ -291,6 +291,11 @@ function CallScreen({ onClose, chat, studyContext, initialVideo = false }: { onC
       event.preventDefault();
       if (chat && sendText(draft)) { followThread.current = true; setDraft(""); }
     }}>
+      {chat && provider === "lala" && <VoiceBeam className="momo-call-prompt-aura"
+        type="pill" theme="dark" colors={LALA_PROMPT_COLORS} idle={0}
+        active={phase !== "idle"} processing={["thinking", "searching", "working", "connecting"].includes(phase)}
+        level={phase === "speaking" || (phase === "listening" && !muted) ? level : 0}
+        aria-hidden="true">{null}</VoiceBeam>}
       {chat && <>
         <input aria-label="Ketik pesan saat panggilan" placeholder="Ketik pesan…" value={draft}
           maxLength={2000} onChange={event => setDraft(event.target.value)} />

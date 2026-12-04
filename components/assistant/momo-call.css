@@ -369,3 +369,28 @@
   color: var(--call-ink);
   background: var(--call-control);
 }
+
+.momo-call[data-provider="lala"][open] {
+  --call-bg: #202124;
+  --call-ink: #f2f3f5;
+  --call-muted: #bdc0c8;
+  --call-control: #2b2d31;
+  --call-hover: #3b3d43;
+}
+
+.momo-call.is-chat-call[data-provider="lala"] .momo-call-controls {
+  position: relative;
+  isolation: isolate;
+}
+
+.momo-call-controls .momo-call-prompt-aura[data-voice-beam] {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .momo-call-controls .momo-call-prompt-aura[data-voice-beam] { display: none; }
+}

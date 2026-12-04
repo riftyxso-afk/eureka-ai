@@ -73,28 +73,32 @@ export default function VoiceAssistantCard({ name, phase, status, muted, waiting
     return () => cancelAnimationFrame(frame);
   }, [audible, level]);
 
-  return <div className={`eureka-voice-card${compact ? " is-compact" : ""}`} data-provider={name.toLowerCase()}>
-    <VoiceBeam className="eva-beam" level={audible ? level : 0} processing={processing}
-      active={phase !== "idle"} theme={dark ? "dark" : "light"} idle={0}
-      colors={name === "Lala" ? ["#b39cf9", "#d6b9fa", "#8c68d7", "#c6b5ee", "#e2d9fa"] : ["#91c8ff", "#b5dcff", "#a897ee", "#c8b9f4", "#ddd5fb"]}>
-      <div className="eva-inner">
-        <header className="eva-top"><span className={`momo-call-swatch${name === "Lala" ? " is-lala" : ""}`} aria-hidden="true" />
-          <div><strong>{name}</strong><small>Teman bicara kamu</small></div>
-          <span className="eva-live-dot" data-live={audible} aria-hidden="true" />
-        </header>
-        {!compact && <div className="eva-body">
-          <div className="eva-bubble-row"><p className="eva-bubble">{captions && reply ? reply : waiting ? "Sebentar ya, kita sedang terhubung." : "Aku di sini. Mau bahas apa hari ini?"}</p></div>
-          {captions && transcript && <p className="eva-transcript" aria-label="Ucapanmu">{transcript.split(/(\s+)/).map((word, index) => /^\s+$/.test(word) ? word : <span className="eva-stream-word" key={index}>{word}</span>)}</p>}
-        </div>}
-        <div className="eva-bottom">
-          <p className="eva-caption" role="status"><SwapText value={status} /></p>
-          <button type="button" className="eva-mic" disabled={waiting} onClick={onMic}
-            aria-label={phase === "idle" ? "Mulai panggilan" : muted ? "Aktifkan mikrofon" : "Bisukan mikrofon"}
-            aria-pressed={phase === "idle" || waiting ? undefined : muted}>
-            {muted ? <MicOff size={20} aria-hidden="true" /> : <span className="eva-wave" ref={wave} aria-hidden="true"><i /><i /><i /><i /><i /></span>}
-          </button>
-        </div>
+  const content = (
+    <div className="eva-inner">
+      <header className="eva-top"><span className={`momo-call-swatch${name === "Lala" ? " is-lala" : ""}`} aria-hidden="true" />
+        <div><strong>{name}</strong><small>Teman bicara kamu</small></div>
+        <span className="eva-live-dot" data-live={audible} aria-hidden="true" />
+      </header>
+      {!compact && <div className="eva-body">
+        <div className="eva-bubble-row"><p className="eva-bubble">{captions && reply ? reply : waiting ? "Sebentar ya, kita sedang terhubung." : "Aku di sini. Mau bahas apa hari ini?"}</p></div>
+        {captions && transcript && <p className="eva-transcript" aria-label="Ucapanmu">{transcript.split(/(\s+)/).map((word, index) => /^\s+$/.test(word) ? word : <span className="eva-stream-word" key={index}>{word}</span>)}</p>}
+      </div>}
+      <div className="eva-bottom">
+        <p className="eva-caption" role="status"><SwapText value={status} /></p>
+        <button type="button" className="eva-mic" disabled={waiting} onClick={onMic}
+          aria-label={phase === "idle" ? "Mulai panggilan" : muted ? "Aktifkan mikrofon" : "Bisukan mikrofon"}
+          aria-pressed={phase === "idle" || waiting ? undefined : muted}>
+          {muted ? <MicOff size={20} aria-hidden="true" /> : <span className="eva-wave" ref={wave} aria-hidden="true"><i /><i /><i /><i /><i /></span>}
+        </button>
       </div>
-    </VoiceBeam>
+    </div>
+  );
+
+  return <div className={`eureka-voice-card${compact ? " is-compact" : ""}`} data-provider={name.toLowerCase()}>
+    {name === "Lala" ? content : <VoiceBeam className="eva-beam" level={audible ? level : 0}
+      processing={processing} active={phase !== "idle"} theme={dark ? "dark" : "light"} idle={0}
+      colors={["#91c8ff", "#b5dcff", "#a897ee", "#c8b9f4", "#ddd5fb"]}>
+      {content}
+    </VoiceBeam>}
   </div>;
 }
