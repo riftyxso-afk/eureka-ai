@@ -6,6 +6,7 @@ export interface PromptBarProps {
   placeholder?: string; value?: string; onDraftChange?: Dispatch<SetStateAction<string>>; disabled?: boolean;
   leadingSlot?: ReactNode; voiceSlot?: ReactNode; onSourcesOpen?: () => void; onSourceSelect?: (source: PromptSource) => void;
   sources?: PromptSource[]; commands?: PromptCommand[]; slashAtStart?: boolean; models?: PromptModel[]; defaultModel?: string;
+  onCommandSelect?: (command: PromptCommand) => boolean | void;
   modelCreditLabel?: string;
   efforts?: string[]; defaultEffort?: string; onEffortChange?: (effort: string) => void; busy?: boolean;
   clearOnSend?: boolean;

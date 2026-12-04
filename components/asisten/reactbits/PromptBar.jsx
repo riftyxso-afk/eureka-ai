@@ -132,6 +132,7 @@ export default function PromptBar({
   sources = DEFAULT_SOURCES,
   commands = DEFAULT_COMMANDS,
   slashAtStart = false,
+  onCommandSelect,
   models = DEFAULT_MODELS,
   defaultModel = '',
   efforts = DEFAULT_EFFORTS,
@@ -423,6 +424,11 @@ export default function PromptBar({
   const effortAccent = !sparkColor || sparkColor === 'transparent' ? 'var(--v2-accent, var(--pb-ink))' : sparkColor;
 
   const pick = row => {
+    if (open === 'slash' && onCommandSelect?.(row)) {
+      setDismissed(true);
+      closeMenus();
+      return;
+    }
     if (plusOpen && row.action) {
       closeMenus();
       row.action();

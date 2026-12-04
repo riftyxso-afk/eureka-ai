@@ -613,7 +613,13 @@ ${AI_SAFETY_GUARDRAIL}`,
                 visionImage: practiceCommand ? visionImage : undefined,
                 json: true, maxTokens: Math.min(6500, 650 + requested.quiz * 420 + requested.essay * 300 + requested.flashcards * 200),
                 speedMode: "fast", reasoning: false, signal,
-              }, raw => studyInteractionSchema.parse(JSON.parse(raw)));
+              }, raw => {
+                const practice = studyInteractionSchema.parse(JSON.parse(raw));
+                if (practiceCommand?.activity === "quiz" && practice.questions?.length !== requested.quiz) {
+                  throw new Error("Jumlah soal tidak sesuai permintaan");
+                }
+                return practice;
+              });
               interaction = {
                 requested: true,
                 questions: (data.questions ?? []).slice(0, requested.quiz),

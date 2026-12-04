@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Layers, RotateCcw } from "lucide-react";
+import { Layers, Shuffle } from "lucide-react";
 import { useId, useState } from "react";
 import { SakugaButton, SakugaCheckbox } from "@/components/ui/sakuga";
 import MarkdownView from "@/components/asisten/MarkdownView";
+import FlashcardReview, { createFlashcardDeck, shuffleFlashcardDeck } from "./FlashcardReview";
 import type { StudyInteraction } from "@/lib/study-interaction";
 
 type Question = NonNullable<StudyInteraction["question"]>;
@@ -55,37 +56,19 @@ function Essay({ question, disabled, onSend }: ActivityProps & { question: NonNu
 }
 
 function Flashcards({ cards }: { cards: NonNullable<StudyInteraction["flashcards"]> }) {
-  const label = useId();
-  const contentId = useId();
-  const [index, setIndex] = useState(0);
-  const [flipped, setFlipped] = useState(false);
-  const card = cards[index];
+  const id = useId();
+  const [deck, setDeck] = useState(() => createFlashcardDeck(cards.map((card, index) => ({ ...card, id: index + 1 }))));
+  const [reviewKey, setReviewKey] = useState(0);
 
-  function changeCard(next: number) {
-    setIndex(next);
-    setFlipped(false);
-  }
-
-  return <section className="study-chat-flashcards" aria-labelledby={label}>
+  return <section className="study-chat-flashcards" aria-labelledby={id}>
     <header className="study-flashcard-toolbar">
-      <h3 id={label}><Layers size={16} aria-hidden="true" /> Flashcard</h3>
-      <span aria-label={`Kartu ${index + 1} dari ${cards.length}`}>{index + 1}/{cards.length}</span>
+      <h3 id={id}><Layers size={16} aria-hidden="true" /> Flashcard</h3>
+      {!!deck.pending.length && <button type="button" className="sp-text-button" onClick={() => {
+        setDeck(current => shuffleFlashcardDeck(current));
+        setReviewKey(value => value + 1);
+      }}><Shuffle size={15} aria-hidden="true" /> Acak urutan</button>}
     </header>
-    <div className="study-flashcard-face" id={contentId} aria-live="polite">
-      <div className="study-flashcard-copy" key={`${index}:${flipped}`}>
-        <small>{flipped ? "Jawaban" : "Pertanyaan"}</small>
-        <MarkdownView content={flipped ? card.back : card.front} />
-      </div>
-    </div>
-    <div className="study-flashcard-controls">
-      {cards.length > 1 && <button type="button" disabled={index === 0} aria-label="Kartu sebelumnya"
-        onClick={() => changeCard(index - 1)}><ChevronLeft size={18} aria-hidden="true" /></button>}
-      <button type="button" aria-controls={contentId} onClick={() => setFlipped(value => !value)}>
-        <RotateCcw size={15} aria-hidden="true" /> {flipped ? "Lihat pertanyaan" : "Balik kartu"}
-      </button>
-      {cards.length > 1 && <button type="button" disabled={index + 1 === cards.length} aria-label="Kartu berikutnya"
-        onClick={() => changeCard(index + 1)}><ChevronRight size={18} aria-hidden="true" /></button>}
-    </div>
+    <FlashcardReview key={reviewKey} deck={deck} setDeck={setDeck} />
   </section>;
 }
 

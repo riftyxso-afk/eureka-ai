@@ -4,6 +4,7 @@ import ConnectorCalls from "@/components/asisten/ConnectorCalls";
 import { connectorForPrompt, isCanvaFollowUp } from "@/lib/connectors/intent";
 import WebSources from "@/components/asisten/WebSources";
 import StudyResponseTools from "./StudyResponseTools";
+import StudyQuizSetup from "./StudyQuizSetup";
 import StudyArtifactDialog from "./StudyArtifactDialog";
 import TrainingContribution from "./TrainingContribution";
 import { toast } from "@/lib/toast";
@@ -134,6 +135,7 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
   const [turns, setTurns] = useState<Turn[]>(initialMessages?.map(fromMessage) ?? []);
   const [title, setTitle] = useState(initialTitle || "Belajar bersama Momo");
   const [draft, setDraft] = useState("");
+  const [quizSetup, setQuizSetup] = useState(false);
   const [loaded, setLoaded] = useState(!!initialMessages);
   const [error, setError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -358,6 +360,9 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
     if (context) setCall({ context, video, board });
   }
 
+  const hasPracticeMaterial = Boolean(noteId || attachment || turns.some(turn =>
+    turn.content.trim() && !parseStudyPracticeCommand(turn.content)
+  ));
   const displayedTurns: Turn[] = agent.busy && liveTurnId && turns.at(-1)?.id !== liveTurnId ? [...turns, {
     id: liveTurnId, role: "assistant", content: agent.text, sources: agent.sources, video: agent.video ?? undefined, images: agent.images,
   }] : turns;
@@ -499,13 +504,22 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
           ]}
           background="transparent" color="rgb(var(--clay-dark))" menuBackground="rgb(var(--clay-cream))" sparkColor="transparent" width={760} radius={18} maxRows={5} commands={STUDY_PROMPT_COMMANDS} slashAtStart defaultEffort="Seimbang"
           models={[]} efforts={["Kilat", "Seimbang", "Mendalam"]} onEffortChange={effort => setSpeedMode(effort === "Kilat" ? "fast" : effort === "Mendalam" ? "deep" : "normal")}
+          onCommandSelect={command => {
+            if (command.name !== "/kuis") return false;
+            setQuizSetup(true);
+            return true;
+          }}
           onSend={(prompt, options) => {
             const command = parseStudyPracticeCommand(prompt);
             if (!command && /^\/[\w-]*$/.test(prompt)) {
               setError("Pilih /kuis atau /flashcard dari menu alat.");
               return false;
             }
-            if (command && !command.topic && !noteId && !attachment && !turns.some(turn => turn.content.trim())) {
+            if (/^\/(?:kuis|quiz)$/i.test(prompt.trim())) {
+              setQuizSetup(true);
+              return false;
+            }
+            if (command && !command.topic && !hasPracticeMaterial) {
               setError("Tulis topik setelah perintah, misalnya /kuis 3 gerhana Matahari.");
               return false;
             }
@@ -513,6 +527,12 @@ export default function StudyConversation({ sessionId, initialMessages, initialT
           }} onStop={agent.stop}
           voiceSlot={<SpeechInput userId={getUserId()} disabled={!loaded || agent.busy} onText={text => setDraft(previous => (previous + " " + text).trim())} onError={setMicError} />}
         />
+        {quizSetup && <StudyQuizSetup needsTopic={!hasPracticeMaterial} onClose={() => setQuizSetup(false)}
+          onSubmit={(count, topic) => {
+            setQuizSetup(false);
+            setDraft("");
+            void send(`/kuis ${count}${topic ? ` ${topic}` : ""}`);
+          }} />}
         <AiDisclaimer />
       </div>
     </footer>

@@ -1,10 +1,13 @@
 export type StudyActivity = "mindmap" | "quiz" | "flashcards" | "essay" | "plan" | "image" | "artifact";
 
+export const MAX_STUDY_QUIZ_QUESTIONS = 10;
+
 export function parseStudyPracticeCommand(prompt: string) {
   const match = /^\/(kuis|quiz|flashcard|flashcards|card|kartu)(?:\s+(?:(\d+)(?=\s|$)\s*)?([\s\S]*))?$/i.exec(prompt.trim());
   if (!match) return null;
   const activity = /^(kuis|quiz)$/i.test(match[1]) ? "quiz" : "flashcards";
-  const count = Math.min(10, Math.max(1, Number(match[2] ?? 3)));
+  const limit = activity === "quiz" ? MAX_STUDY_QUIZ_QUESTIONS : 10;
+  const count = Math.min(limit, Math.max(1, Number(match[2] ?? 3)));
   const topic = match[3]?.trim() ?? "";
   return { activity, count, topic };
 }
@@ -67,7 +70,7 @@ export function requestedStudyActivities(prompt: string, selected?: StudyActivit
   return {
     mindmap: wantsHierarchyMap,
     quiz: wants(/\b(kuis|quiz|pilihan ganda|abc)\b/, "quiz")
-      ? count(/(\d+)\s*(?:soal\s*)?(?:pilihan ganda|abc|kuis|quiz)/, 10)
+      ? count(/(\d+)\s*(?:soal\s*)?(?:pilihan ganda|abc|kuis|quiz)/, MAX_STUDY_QUIZ_QUESTIONS)
       : 0,
     essay: wants(/\b(esai|essay|uraian)\b/, "essay")
       ? count(/(\d+)\s*(?:soal\s*)?(?:esai|essay|uraian)/, 5)

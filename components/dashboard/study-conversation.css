@@ -384,16 +384,16 @@
 .study-chat-composer .prompt-bar__menu[data-kind="slash"] .prompt-bar__row { min-height: 44px; }
 .study-chat-composer .prompt-bar__menu[data-kind="slash"] .prompt-bar__row-desc { text-align: end; }
 
+/* Use the Catatan card styles with chat's theme tokens. */
 .study-chat-flashcards {
+  --v2-bg: var(--learn-bg);
+  --v2-surface: var(--learn-surface);
+  --v2-ink: var(--learn-ink);
+  --v2-muted: var(--learn-muted);
+  --v2-line: var(--learn-line);
+  --v2-accent: var(--learn-accent);
   min-width: 0;
-  width: min(100%, 550px);
-  display: grid;
-  gap: 12px;
-  padding: clamp(12px, 3vw, 18px);
-  border: 1px solid var(--learn-line);
-  border-radius: 16px;
-  background: var(--learn-surface);
-  color: var(--learn-ink);
+  width: min(100%, 720px);
 }
 
 .study-flashcard-toolbar {
@@ -406,41 +406,47 @@
 
 .study-flashcard-toolbar h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 650; }
 .study-flashcard-toolbar h3 svg { color: var(--learn-accent); }
-.study-flashcard-toolbar > span { color: var(--learn-muted); font-variant-numeric: tabular-nums; }
+.study-chat-flashcards .rf-navigation button { min-height: 44px; }
 
-.study-flashcard-face {
-  display: grid;
-  align-items: center;
-  min-height: 132px;
-  padding: clamp(14px, 4vw, 22px);
+.study-quiz-setup {
+  width: min(400px, calc(100% - 28px));
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: 0;
   border: 1px solid var(--learn-line);
-  border-radius: 12px;
-  overflow-wrap: anywhere;
+  border-radius: 18px;
   background: var(--learn-bg);
-  perspective: 600px;
+  color: var(--learn-ink);
+  box-shadow: 0 20px 48px rgb(0 0 0 / .2);
 }
-.study-flashcard-copy { min-width: 0; }
-.study-flashcard-copy > small { color: var(--learn-accent); font-weight: 650; }
-.study-flashcard-controls { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
-.study-flashcard-controls button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-width: 44px;
+
+.study-quiz-setup::backdrop { background: rgb(19 15 27 / .48); }
+.study-quiz-setup form { display: grid; gap: 14px; padding: clamp(16px, 5vw, 24px); }
+.study-quiz-setup h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 3px; font-size: 18px; font-weight: 700; }
+.study-quiz-setup h2 svg { color: var(--learn-accent); }
+.study-quiz-setup label { display: grid; gap: 7px; font-size: 13px; font-weight: 650; }
+.study-quiz-setup input {
+  width: 100%;
   min-height: 44px;
-  padding-inline: 12px;
+  padding: 8px 12px;
   border: 1px solid var(--learn-line);
-  border-radius: 10px;
-  background: var(--learn-bg);
+  border-radius: 9px;
+  background: var(--learn-surface);
+  color: inherit;
+  font-size: 16px;
+}
+
+.study-quiz-setup footer, .study-quiz-presets { display: flex; gap: 8px; flex-wrap: wrap; }
+.study-quiz-setup footer { justify-content: flex-end; margin-top: 4px; }
+.study-quiz-setup button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--learn-line);
+  border-radius: 9px;
+  background: var(--learn-surface);
+  color: inherit;
   font-size: 13px;
 }
-.study-flashcard-controls button:disabled { opacity: .45; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .study-flashcard-copy { animation: study-flashcard-reveal 200ms ease-out both; }
-  @keyframes study-flashcard-reveal {
-    from { transform: rotateX(-24deg) translateY(4px); opacity: .4; }
-    to { transform: rotateX(0) translateY(0); opacity: 1; }
-  }
-}
+.study-quiz-setup button[aria-pressed="true"] { border-color: var(--learn-accent); color: var(--learn-accent); }
+.study-quiz-setup button[type="submit"] { background: #6841b4; color: #fff; border-color: transparent; }
+.study-quiz-setup button:disabled { opacity: .48; }
